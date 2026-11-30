@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ '新建课程' if not course else '编辑课程' }} - 智能课程管理系统{% endblock %}
+{% block content %}
+
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('home') }}">首页</a></li>
+    <li class="breadcrumb-item active">{{ '新建课程' if not course else '编辑课程' }}</li>
+  </ol>
+</nav>
+
+<div class="card shadow-sm">
+  <div class="card-header bg-white"><strong>{{ '➕ 新建课程' if not course else '✏️ 编辑课程' }}</strong></div>
+  <div class="card-body">
+    <form method="post">
+      <div class="mb-3">
+        <label class="form-label">课程名称</label>
+        <input class="form-control" name="name" required
+               value="{{ course[1] if course else '' }}">
+      </div>
+      <div class="row">
+        <div class="col-md-4 mb-3">
+          <label class="form-label">容量</label>
+          <input class="form-control" type="number" name="capacity" min="1" max="500" required
+                 value="{{ course[2] if course else 30 }}">
+        </div>
+        <div class="col-md-4 mb-3">
+          <label class="form-label">学分</label>
+          <input class="form-control" type="number" step="0.5" name="credits" min="0.5" max="10"
+                 value="{{ course[3] if course else 3.0 }}">
+        </div>
+        <div class="col-md-4 mb-3">
+          <label class="form-label">学期</label>
+          <input class="form-control" name="semester"
+                 value="{{ course[4] if course else '2025-2026-1' }}">
+        </div>
+      </div>
+      {% if course %}
+      <div class="mb-3">
+        <label class="form-label">状态</label>
+        <select class="form-select" name="status">
+          <option value="active" {{ 'selected' if course[5] == 'active' }}>进行中</option>
+          <option value="closed" {{ 'selected' if course[5] == 'closed' }}>已结课</option>
+          <option value="cancelled" {{ 'selected' if course[5] == 'cancelled' }}>已取消</option>
+        </select>
+        <div class="form-text">容量不能小于当前已选人数；改为「已取消」后学生将看不到该课。</div>
+      </div>
+      {% endif %}
+      <button class="btn btn-primary">{{ '创建' if not course else '保存' }}</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('home') }}">取消</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

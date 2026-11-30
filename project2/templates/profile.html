@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}个人中心 - 智能课程管理系统{% endblock %}
+{% block content %}
+
+<h4 class="mb-4">👤 个人中心</h4>
+
+<div class="row">
+  <div class="col-md-6">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white"><strong>基本信息</strong></div>
+      <ul class="list-group list-group-flush">
+        <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">用户名</span><span>{{ me[1] }}</span></li>
+        <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">姓名</span><span>{{ me[2] }}</span></li>
+        <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">角色</span>
+          <span>{{ '教师' if me[3] == 'teacher' else '学生' }}</span></li>
+        <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">邮箱</span><span>{{ me[4] or '未填写' }}</span></li>
+        <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">注册时间</span><span>{{ me[5] }}</span></li>
+      </ul>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white"><strong>我的数据</strong></div>
+      <ul class="list-group list-group-flush">
+        {% for k, v in stats.items() %}
+        <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">{{ k }}</span><strong>{{ v }}</strong></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white"><strong>修改密码</strong></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('profile_password') }}">
+          <div class="mb-3">
+            <label class="form-label">原密码</label>
+            <input class="form-control" type="password" name="old_password" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">新密码</label>
+            <input class="form-control" type="password" name="new_password" minlength="6" required>
+            <div class="form-text">至少 6 位</div>
+          </div>
+          <button class="btn btn-primary">修改密码</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

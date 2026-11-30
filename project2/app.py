@@ -184,20 +184,24 @@ def logout():
 @login_required
 def home():
     u = current_user()
+    kw = request.args.get("q", "").strip()
     if u[2] == "teacher":
-        # 教师: 自己教的课 + 每课选课统计
-        rows = query("""
+        # 教师: 自己教的课 + 每课选课统计 (支持按课程名筛选)
+        sql = """
         SELECT c.course_id, c.name, c.capacity, c.status,
                COUNT(e.enrollment_id) AS enrolled
         FROM course c
         LEFT JOIN enrollment e ON c.course_id = e.course_id AND e.status='active'
-        WHERE c.teacher_id = %s
-        GROUP BY c.course_id, c.name, c.capacity, c.status
-        ORDER BY c.course_id
-        """, (u[0],))
-        return render_template("teacher_home.html", user=u, courses=rows)
+        WHERE c.teacher_id = %s"""
+        params = [u[0]]
+        if kw:
+            sql += " AND c.name LIKE %s"
+            params.append(f"%{kw}%")
+        sql += " GROUP BY c.course_id, c.name, c.capacity, c.status ORDER BY c.course_id"
+        rows = query(sql, tuple(params))
+        return render_template("teacher_home.html", user=u, courses=rows, kw=kw)
     else:
-        # 学生: 已选课程 + 全部可开课 (未选的)
+        # 学生: 已选课程 + 全部可开课 (未选的, 支持按课程/教师筛选)
         enrolled = query("""
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
                e.status AS enroll_status
@@ -207,7 +211,7 @@ def home():
         WHERE e.student_id = %s AND c.status = 'active' AND e.status = 'active'
         ORDER BY c.course_id
         """, (u[0],))
-        open_courses = query("""
+        sql = """
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
                COUNT(e2.enrollment_id) AS enrolled
         FROM course c
@@ -217,12 +221,15 @@ def home():
           AND c.course_id NOT IN (
               SELECT course_id FROM enrollment
               WHERE student_id=%s AND status='active'
-          )
-        GROUP BY c.course_id, c.name, c.capacity, t.real_name
-        ORDER BY c.course_id
-        """, (u[0], u[0]))
+          )"""
+        params = [u[0]]
+        if kw:
+            sql += " AND (c.name LIKE %s OR t.real_name LIKE %s)"
+            params += [f"%{kw}%", f"%{kw}%"]
+        sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name ORDER BY c.course_id"
+        open_courses = query(sql, tuple(params))
         return render_template("student_home.html", user=u,
-                               enrolled=enrolled, open_courses=open_courses)
+                               enrolled=enrolled, open_courses=open_courses, kw=kw)
 
 
 # ---- 选课 (P2 核心事务) ----
@@ -314,6 +321,81 @@ def drop(course_id):
     return redirect(url_for("home"))
 
 
+# ============================================================
+# P7: 教师课程管理 / 资料修改 / 个人信息 / 条件查询
+# ============================================================
+@app.route("/courses/new", methods=["GET", "POST"])
+@role_required("teacher")
+def course_new():
+    u = current_user()
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        capacity = request.form.get("capacity", "").strip()
+        credits = request.form.get("credits", "3.0").strip()
+        semester = request.form.get("semester", "").strip() or "2025-2026-1"
+        if not name:
+            flash("课程名称不能为空", "warning")
+        else:
+            try:
+                capacity = int(capacity)
+                credits = float(credits)
+            except ValueError:
+                flash("容量与学分必须是数字", "warning")
+            else:
+                if not (0 < capacity <= 500):
+                    flash("容量需在 1-500 之间", "warning")
+                else:
+                    execute("""
+                    INSERT INTO course (name, teacher_id, capacity, credits, semester, status)
+                    VALUES (%s, %s, %s, %s, %s, 'active')
+                    """, (name, u[0], capacity, credits, semester))
+                    flash("课程创建成功", "success")
+                    return redirect(url_for("home"))
+    return render_template("course_form.html", user=u, course=None)
+
+
+@app.route("/courses/<int:course_id>/edit", methods=["GET", "POST"])
+@role_required("teacher")
+def course_edit(course_id):
+    u = current_user()
+    if not is_my_course(course_id, u[0]):
+        abort(403)
+    c = query("""
+    SELECT course_id, name, capacity, credits, semester, status
+    FROM course WHERE course_id=%s
+    """, (course_id,), fetch="one")
+    if c is None:
+        abort(404)
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        capacity = request.form.get("capacity", "").strip()
+        credits = request.form.get("credits", "").strip()
+        semester = request.form.get("semester", "").strip() or c[4]
+        status = request.form.get("status", "active")
+        enrolled = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
+                         (course_id,), fetch="one")[0]
+        try:
+            capacity = int(capacity)
+            credits = float(credits)
+        except ValueError:
+            flash("容量与学分必须是数字", "warning")
+        else:
+            if status not in ("active", "closed", "cancelled"):
+                flash("课程状态不合法", "warning")
+            elif not (0 < capacity <= 500):
+                flash("容量需在 1-500 之间", "warning")
+            elif capacity < enrolled:
+                flash(f"容量不能小于当前已选人数（{enrolled} 人）", "warning")
+            else:
+                execute("""
+                UPDATE course SET name=%s, capacity=%s, credits=%s, semester=%s, status=%s
+                WHERE course_id=%s
+                """, (name, capacity, credits, semester, status, course_id))
+                flash("课程信息已更新", "success")
+                return redirect(url_for("home"))
+    return render_template("course_form.html", user=u, course=c)
+
+
 # ---- 课程详情 ----
 @app.route("/courses/<int:course_id>")
 @login_required
@@ -333,25 +415,43 @@ def course_detail(course_id):
     # 只有授课教师或已选课学生才能看到资料清单 (未选课仍可浏览课程信息以便选课)
     can_view_materials = owner or enrolled
     materials = []
+    kw = request.args.get("q", "").strip()
+    ftype = request.args.get("type", "").strip()
     if can_view_materials:
-        materials = query("""
-        SELECT material_id, title, description, file_type, file_size, created_at
-        FROM material WHERE course_id = %s AND status='active' AND visibility='course'
-        ORDER BY created_at DESC
-        """, (course_id,))
+        sql = ("SELECT material_id, title, description, file_type, file_size, created_at "
+               "FROM material WHERE course_id=%s AND status='active' AND visibility='course'")
+        params = [course_id]
+        if kw:
+            sql += " AND (title LIKE %s OR description LIKE %s)"
+            params += [f"%{kw}%", f"%{kw}%"]
+        if ftype:
+            sql += " AND file_type=%s"
+            params.append(ftype)
+        sql += " ORDER BY created_at DESC"
+        materials = query(sql, tuple(params))
     notes = []
+    my_materials = []
     if u[2] == "student":
         notes = query("""
         SELECT note_id, title, content, created_at, updated_at
         FROM note WHERE student_id = %s AND course_id = %s
         ORDER BY updated_at DESC
         """, (u[0], course_id))
+        if enrolled:
+            my_materials = query("""
+            SELECT material_id, title, description, file_type, file_size, created_at
+            FROM material
+            WHERE course_id = %s AND uploader_id = %s AND visibility = 'private'
+              AND status = 'active'
+            ORDER BY created_at DESC
+            """, (course_id, u[0]))
     enroll_count = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
                          (course_id,), fetch="one")[0]
     return render_template("course_detail.html", user=u, course=course,
                            materials=materials, notes=notes, enroll_count=enroll_count,
                            owner=owner, can_view_materials=can_view_materials,
-                           enrolled=enrolled)
+                           enrolled=enrolled, kw=kw, ftype=ftype,
+                           my_materials=my_materials)
 
 
 # ============================================================
@@ -369,12 +469,17 @@ def _ext_of(filename):
 
 @app.route("/courses/<int:course_id>/materials/upload", methods=["POST"])
 @login_required
-@role_required("teacher")
 def material_upload(course_id):
-    """教师给自教课程上传资料. 先校验归属, 再校验文件."""
+    """教师给自教课程上传公开资料; 已选课学生上传自己的私有学习资料."""
     u = current_user()
-    if not is_my_course(course_id, u[0]):
-        abort(403)
+    if u[2] == "teacher":
+        if not is_my_course(course_id, u[0]):
+            abort(403)
+        visibility = "course"
+    else:
+        if not is_enrolled(course_id, u[0]):
+            abort(403)
+        visibility = "private"
 
     f = request.files.get("file")
     title = request.form.get("title", "").strip()
@@ -409,8 +514,8 @@ def material_upload(course_id):
             INSERT INTO material
                 (course_id, uploader_id, title, description, file_path,
                  file_type, file_size, visibility, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'course', 'active')
-        """, (course_id, u[0], title or f.filename, desc, rel_path, ext, size))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'active')
+        """, (course_id, u[0], title or f.filename, desc, rel_path, ext, size, visibility))
     except Exception as e:
         if os.path.exists(abs_path):
             os.remove(abs_path)          # 入库失败不留孤儿文件
@@ -424,15 +529,19 @@ def material_upload(course_id):
 
 @app.route("/materials/<int:material_id>/delete", methods=["POST"])
 @login_required
-@role_required("teacher")
 def material_delete(material_id):
-    """软删除: 只改 status, 文件保留 (P4 同步失效 chunk)."""
+    """软删除: 只改 status, 文件保留 (P4 同步失效 chunk).
+    教师可删自己课程的资料; 学生可删自己上传的私有资料."""
     u = current_user()
     m = query("SELECT material_id, course_id, uploader_id FROM material "
               "WHERE material_id=%s AND status='active'", (material_id,), fetch="one")
     if m is None:
         abort(404)
-    if m[2] != u[0] or not is_my_course(m[1], u[0]):
+    if m[2] != u[0]:
+        abort(403)
+    if u[2] == "teacher" and not is_my_course(m[1], u[0]):
+        abort(403)
+    if u[2] == "student" and not is_enrolled(m[1], u[0]):
         abort(403)
     execute("UPDATE material SET status='deleted', deleted_at=CURRENT_TIMESTAMP "
             "WHERE material_id=%s", (material_id,))
@@ -441,15 +550,47 @@ def material_delete(material_id):
     return redirect(url_for("course_detail", course_id=m[1]))
 
 
+@app.route("/materials/<int:material_id>/edit", methods=["GET", "POST"])
+@login_required
+def material_edit(material_id):
+    """修改资料标题/简介 (教师改自己课程的; 学生改自己上传的私有资料)."""
+    u = current_user()
+    m = query("SELECT material_id, course_id, uploader_id, title, description, visibility "
+              "FROM material WHERE material_id=%s AND status='active'",
+              (material_id,), fetch="one")
+    if m is None:
+        abort(404)
+    if m[2] != u[0]:
+        abort(403)
+    if u[2] == "teacher" and not is_my_course(m[1], u[0]):
+        abort(403)
+    if u[2] == "student" and (m[5] != "private" or not is_enrolled(m[1], u[0])):
+        abort(403)
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        description = request.form.get("description", "").strip()
+        if not title:
+            flash("资料标题不能为空", "warning")
+        else:
+            execute("UPDATE material SET title=%s, description=%s WHERE material_id=%s",
+                    (title, description, material_id))
+            _try_index(rag_index.reindex_material, material_id)  # 标题参与索引, 需重建
+            flash("资料信息已更新", "success")
+            return redirect(url_for("course_detail", course_id=m[1]))
+    return render_template("material_edit.html", user=u, material=m)
+
+
 @app.route("/materials/<int:material_id>/download")
 @login_required
 def material_download(material_id):
-    """下载权限: 学生必须已选该课; 教师必须是该课授课教师."""
+    """下载权限: 学生必须已选该课 (私有资料仅上传者本人); 教师必须是该课授课教师."""
     u = current_user()
-    m = query("SELECT material_id, course_id, file_path, status FROM material "
-              "WHERE material_id=%s", (material_id,), fetch="one")
+    m = query("SELECT material_id, course_id, file_path, status, uploader_id, visibility "
+              "FROM material WHERE material_id=%s", (material_id,), fetch="one")
     if m is None or m[3] != "active":
         abort(404)
+    if m[5] == "private" and m[4] != u[0]:
+        abort(403)                       # 学生私有学习资料, 他人不可下载
     if u[2] == "student":
         if not is_enrolled(m[1], u[0]):
             abort(403)
@@ -606,6 +747,51 @@ def ask():
     return render_template("ask.html", user=u, question=question,
                            result=result, history=history,
                            llm_ready=llm.is_available())
+
+
+# ---- 个人信息 ----
+@app.route("/profile")
+@login_required
+def profile():
+    u = current_user()
+    me = query("""
+    SELECT user_id, username, real_name, role, email, created_at
+    FROM user WHERE user_id=%s
+    """, (u[0],), fetch="one")
+    if me[3] == "teacher":
+        stats = {
+            "课程数": query("SELECT COUNT(*) FROM course WHERE teacher_id=%s", (u[0],), fetch="one")[0],
+            "资料数": query("""
+                SELECT COUNT(*) FROM material m JOIN course c ON m.course_id=c.course_id
+                WHERE c.teacher_id=%s AND m.status='active'
+            """, (u[0],), fetch="one")[0],
+        }
+    else:
+        stats = {
+            "已选课程": query("SELECT COUNT(*) FROM enrollment WHERE student_id=%s AND status='active'",
+                         (u[0],), fetch="one")[0],
+            "我的笔记": query("SELECT COUNT(*) FROM note WHERE student_id=%s", (u[0],), fetch="one")[0],
+            "提问次数": query("SELECT COUNT(*) FROM qa_log WHERE asker_id=%s", (u[0],), fetch="one")[0],
+        }
+    return render_template("profile.html", user=u, me=me, stats=stats)
+
+
+@app.route("/profile/password", methods=["POST"])
+@login_required
+def profile_password():
+    u = current_user()
+    old = request.form.get("old_password", "")
+    new = request.form.get("new_password", "")
+    me = query("SELECT password_hash FROM user WHERE user_id=%s", (u[0],), fetch="one")
+    if not check_password_hash(me[0], old):
+        flash("原密码错误", "danger")
+    elif len(new) < 6:
+        flash("新密码至少 6 位", "warning")
+    else:
+        execute("UPDATE user SET password_hash=%s WHERE user_id=%s",
+                (generate_password_hash(new), u[0]))
+        flash("密码修改成功", "success")
+    return redirect(url_for("profile"))
 
 
 # ---- 404 / 403 ----

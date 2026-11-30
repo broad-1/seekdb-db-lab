@@ -34,6 +34,7 @@
     <a class="navbar-brand" href="{{ url_for('home') }}">📚 SeekDB 课程系统</a>
     <div class="ms-auto d-flex gap-3 align-items-center">
       {% if session.get('user_id') %}
+        <a href="{{ url_for('profile') }}" class="btn btn-sm btn-light fw-bold">👤 个人中心</a>
         <a href="{{ url_for('ask') }}" class="btn btn-sm btn-light fw-bold">🤖 智能问答</a>
         <span class="text-white">
           {{ session.real_name }} ({{ {'teacher':'教师','student':'学生'}[session.role] }})

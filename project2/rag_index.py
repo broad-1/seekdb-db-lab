@@ -157,7 +157,7 @@ def reindex_material(material_id):
         cur = c.cursor()
         cur.execute(
             f"SELECT material_id, uploader_id, course_id, title, description, "
-            f"file_path, status FROM material WHERE material_id={int(material_id)}"
+            f"file_path, status, visibility FROM material WHERE material_id={int(material_id)}"
         )
         row = cur.fetchone()
     if not row or row[6] != "active":
@@ -166,6 +166,8 @@ def reindex_material(material_id):
         return 0
     body = extract_text(row[5])
     text = f"{row[3]}\n{row[4] or ''}\n{body}"
+    return _write_chunks("material", material_id, owner_id=row[1],
+                         course_id=row[2], visibility=row[7], text=text)
     return _write_chunks("material", material_id, owner_id=row[1],
                          course_id=row[2], visibility="course", text=text)
 

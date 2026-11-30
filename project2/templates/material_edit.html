@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}编辑资料 - 智能课程管理系统{% endblock %}
+{% block content %}
+
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('home') }}">首页</a></li>
+    <li class="breadcrumb-item active">编辑资料</li>
+  </ol>
+</nav>
+
+<div class="card shadow-sm">
+  <div class="card-header bg-white"><strong>✏️ 修改资料信息</strong></div>
+  <div class="card-body">
+    <form method="post">
+      <div class="mb-3">
+        <label class="form-label">标题</label>
+        <input class="form-control" name="title" required value="{{ material[3] }}">
+        <div class="form-text">标题会参与知识库检索，修改后自动重建该资料的向量索引。</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">简介</label>
+        <textarea class="form-control" name="description" rows="3">{{ material[4] or '' }}</textarea>
+      </div>
+      <button class="btn btn-primary">保存</button>
+      <a class="btn btn-outline-secondary"
+         href="{{ url_for('course_detail', course_id=material[1]) }}">取消</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

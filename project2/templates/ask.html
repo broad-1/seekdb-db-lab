@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}智能问答 - 智能课程管理系统{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center mb-3">
+  <h4 class="mb-0">🤖 课程知识库问答</h4>
+  {% if llm_ready %}
+    <span class="badge bg-success ms-2">大模型已启用</span>
+  {% else %}
+    <span class="badge bg-secondary ms-2">检索摘要模式（未配置 API Key）</span>
+  {% endif %}
+</div>
+
+<p class="text-muted small mb-3">
+  检索范围：你已选课程的教师公开资料 ∪ 你自己的笔记。权限过滤在数据库端完成，不会返回他人私有内容。
+</p>
+
+<form method="post" class="mb-4">
+  <div class="input-group">
+    <input type="text" name="question" class="form-control form-control-lg"
+           placeholder="例如：数据库事务的 ACID 特性是什么？" value="{{ question }}" autofocus>
+    <button class="btn btn-primary btn-lg" type="submit">提问</button>
+  </div>
+</form>
+
+{% if result %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <strong>回答</strong>
+    <span class="text-muted small">
+      {% if result.used_llm %}由大模型生成{% else %}检索摘要{% endif %} · 问答编号 #{{ result.qa_id }}
+    </span>
+  </div>
+  <div class="card-body">
+    <div class="mb-3" style="white-space:pre-wrap; line-height:1.8;">{{ result.answer }}</div>
+
+    {% if result.contexts %}
+    <hr>
+    <div class="fw-bold mb-2">引用来源</div>
+    <ol class="mb-0">
+      {% for c in result.contexts %}
+      <li class="mb-2">
+        {% if c.source_type == 'material' %}
+          <a href="{{ url_for('material_download', material_id=c.source_id) }}">《{{ c.title }}》</a>
+        {% else %}
+          <a href="{{ url_for('course_detail', course_id=c.course_id) }}#note-{{ c.source_id }}">《{{ c.title }}》</a>
+        {% endif %}
+        <span class="badge bg-light text-dark border">{{ c.kind }}</span>
+        <span class="text-muted small">课程：{{ c.course }}</span>
+        <div class="text-muted small mt-1" style="white-space:pre-wrap;">{{ c.content[:120] }}{% if c.content|length > 120 %}…{% endif %}</div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <div class="text-muted">没有检索到可引用的资料。</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if history %}
+<div class="card shadow-sm">
+  <div class="card-header bg-white"><strong>我的提问记录</strong></div>
+  <ul class="list-group list-group-flush">
+    {% for h in history %}
+    <li class="list-group-item d-flex justify-content-between align-items-center">
+      <span>{{ h[1] }}</span>
+      <span class="text-muted small">
+        {{ h[3] }} 条引用 · {{ h[2] }}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% endblock %}

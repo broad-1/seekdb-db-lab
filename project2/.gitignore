@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# 运行时数据
+uploads/
+data/
+p6_state.json
+
+# 本地数据库与临时目录
+seekdb_project2.db/
+seekdb_p0.db/
+.venv/
+
+# 编辑器
+.vscode/
+.idea/

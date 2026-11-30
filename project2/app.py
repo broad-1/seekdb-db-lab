@@ -1,0 +1,649 @@
+"""题目二 Flask 应用 —— P2 业务主干
+
+启动方式 (WSL2):
+    source ~/seekdb-labs/project2/.venv/bin/activate
+    cd /mnt/d/课件报告/大三上/数据库/实验/大实验/project2
+    python app.py
+
+浏览器访问: http://localhost:5000
+
+说明:
+    启动前先跑过 init_db.py 初始化数据库.
+    数据目录见 db.py (默认 ~/seekdb-labs/project2/data/seekdb_project2.db).
+    DB 连接层已抽到 db.py, 与 rag_index.py 共用同一个嵌入式实例.
+"""
+import os, sys, uuid
+from contextlib import contextmanager
+from functools import wraps
+from werkzeug.security import generate_password_hash, check_password_hash
+from flask import (Flask, request, render_template, redirect, url_for,
+                   session, flash, abort, send_file)
+
+# ---- SeekDB 连接 (共享层, 见 db.py) ----
+import db as seekdb_db
+import seekdb
+import rag_index  # P4: 检索管道, 与 app 共用 db 实例
+import llm         # P5: DeepSeek 客户端 (无 Key 自动降级)
+
+DB_DIR = seekdb_db.DB_DIR
+DB_NAME = seekdb_db.DB_NAME
+
+
+@contextmanager
+def get_conn():
+    """每次请求新建 connection, 结束自动关闭. 复用 db.py 的单实例 + 进程内锁."""
+    with seekdb_db.conn() as c:
+        yield c
+
+
+def _esc(s: str) -> str:
+    # 反斜杠在 MySQL 字符串里是转义符, 先转义它, 再转义单引号
+    return str(s).replace("\\", "\\\\").replace("'", "''")
+
+
+def _fmt(sql: str, params: tuple) -> str:
+    """把 %s 占位符按顺序替换为带引号字符串或裸数字.
+    约定: %s 替换, 字符串自动加单引号, 数字直接输出."""
+    result = []
+    i = 0
+    p = 0
+    while i < len(sql):
+        if sql[i:i+2] == "%s":
+            val = params[p]
+            if isinstance(val, str):
+                result.append(f"'{_esc(val)}'")
+            else:
+                result.append(str(val))
+            p += 1
+            i += 2
+        else:
+            result.append(sql[i])
+            i += 1
+    return "".join(result)
+
+
+def query(sql: str, params: tuple = (), fetch: str = "all"):
+    sql = _fmt(sql, params)
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(sql)
+        if fetch == "all":
+            return cur.fetchall()
+        if fetch == "one":
+            return cur.fetchone()
+        return None
+
+
+def execute(sql: str, params: tuple = ()):
+    sql = _fmt(sql, params)
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(sql)
+
+
+def execute_and_lastid(sql: str, params: tuple = ()):
+    """执行 INSERT 并返回自增主键 (LAST_INSERT_ID)."""
+    sql = _fmt(sql, params)
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(sql)
+        cur.execute("SELECT LAST_INSERT_ID()")
+        return cur.fetchone()[0]
+
+
+def _try_index(fn, *args):
+    """增量建索引用: 失败只记日志 + flash, 不打断主业务流程."""
+    try:
+        fn(*args)
+    except Exception as e:
+        print(f"[app.py] 索引失败 {fn.__name__}{args}: {e}")
+
+
+# ---- Flask App ----
+app = Flask(__name__)
+app.secret_key = os.getenv("APP_SECRET_KEY", "seekdb-course-lab2025")
+# 请求体上限: 比业务上限(20MB)多留 2MB 给 multipart 开销, 防止超大请求先落盘
+app.config["MAX_CONTENT_LENGTH"] = 22 * 1024 * 1024
+
+
+def login_required(f):
+    @wraps(f)
+    def wrap(*a, **kw):
+        if "user_id" not in session:
+            flash("请先登录", "warning")
+            return redirect(url_for("login", next=request.path))
+        return f(*a, **kw)
+    return wrap
+
+
+def role_required(*roles):
+    def deco(f):
+        @wraps(f)
+        def wrap(*a, **kw):
+            if session.get("role") not in roles:
+                abort(403)
+            return f(*a, **kw)
+        return wrap
+    return deco
+
+
+# ---- 辅助 ----
+def current_user():
+    if "user_id" not in session:
+        return None
+    return query("SELECT user_id, username, role, real_name FROM user WHERE user_id=%s",
+                 (session["user_id"],), fetch="one")
+
+
+def is_my_course(course_id, teacher_id):
+    """课程是否归该教师所有."""
+    return query("SELECT course_id FROM course WHERE course_id=%s AND teacher_id=%s",
+                 (course_id, teacher_id), fetch="one") is not None
+
+
+def is_enrolled(course_id, student_id):
+    """学生是否在选该课 (active)."""
+    return query("SELECT enrollment_id FROM enrollment "
+                 "WHERE student_id=%s AND course_id=%s AND status='active'",
+                 (student_id, course_id), fetch="one") is not None
+
+
+# ---- 登录 / 登出 ----
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        row = query("SELECT user_id, username, password_hash, role, real_name "
+                    "FROM user WHERE username=%s", (username,), fetch="one")
+        if row is None:
+            flash("用户名或密码错误", "danger")
+        elif not check_password_hash(row[2], password):
+            flash("用户名或密码错误", "danger")
+        else:
+            session.clear()
+            session.update(user_id=row[0], username=row[1], role=row[3], real_name=row[4])
+            flash(f"欢迎, {row[4]}!", "success")
+            nxt = request.args.get("next") or ""
+            # 只允许站内相对路径, 防开放重定向
+            if not nxt.startswith("/") or nxt.startswith("//"):
+                nxt = url_for("home")
+            return redirect(nxt)
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("已退出登录", "info")
+    return redirect(url_for("login"))
+
+
+# ---- 主页 ----
+@app.route("/")
+@login_required
+def home():
+    u = current_user()
+    if u[2] == "teacher":
+        # 教师: 自己教的课 + 每课选课统计
+        rows = query("""
+        SELECT c.course_id, c.name, c.capacity, c.status,
+               COUNT(e.enrollment_id) AS enrolled
+        FROM course c
+        LEFT JOIN enrollment e ON c.course_id = e.course_id AND e.status='active'
+        WHERE c.teacher_id = %s
+        GROUP BY c.course_id, c.name, c.capacity, c.status
+        ORDER BY c.course_id
+        """, (u[0],))
+        return render_template("teacher_home.html", user=u, courses=rows)
+    else:
+        # 学生: 已选课程 + 全部可开课 (未选的)
+        enrolled = query("""
+        SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
+               e.status AS enroll_status
+        FROM enrollment e
+        JOIN course c ON e.course_id = c.course_id
+        JOIN user t ON c.teacher_id = t.user_id
+        WHERE e.student_id = %s AND c.status = 'active' AND e.status = 'active'
+        ORDER BY c.course_id
+        """, (u[0],))
+        open_courses = query("""
+        SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
+               COUNT(e2.enrollment_id) AS enrolled
+        FROM course c
+        JOIN user t ON c.teacher_id = t.user_id
+        LEFT JOIN enrollment e2 ON c.course_id = e2.course_id AND e2.status='active'
+        WHERE c.status='active'
+          AND c.course_id NOT IN (
+              SELECT course_id FROM enrollment
+              WHERE student_id=%s AND status='active'
+          )
+        GROUP BY c.course_id, c.name, c.capacity, t.real_name
+        ORDER BY c.course_id
+        """, (u[0], u[0]))
+        return render_template("student_home.html", user=u,
+                               enrolled=enrolled, open_courses=open_courses)
+
+
+# ---- 选课 (P2 核心事务) ----
+@app.route("/enroll/<int:course_id>", methods=["POST"])
+@login_required
+@role_required("student")
+def enroll(course_id):
+    sid = session["user_id"]
+    try:
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute("BEGIN")
+            try:
+                cur.execute(
+                    f"SELECT capacity FROM course "
+                    f"WHERE course_id={course_id} AND status='active'")
+                cap_row = cur.fetchone()
+                if cap_row is None:
+                    cur.execute("ROLLBACK")
+                    flash("课程不存在或已关闭", "danger")
+                    return redirect(url_for("home"))
+                capacity = cap_row[0]
+
+                cur.execute(
+                    f"SELECT enrollment_id, status FROM enrollment "
+                    f"WHERE student_id={sid} AND course_id={course_id}")
+                existing = cur.fetchone()
+                if existing is not None and existing[1] == 'active':
+                    cur.execute("ROLLBACK")
+                    flash("你已选过该课", "warning")
+                    return redirect(url_for("home"))
+
+                cur.execute(
+                    f"SELECT COUNT(*) FROM enrollment "
+                    f"WHERE course_id={course_id} AND status='active'")
+                current = cur.fetchone()[0]
+                if current >= capacity:
+                    cur.execute("ROLLBACK")
+                    flash("该课已满", "danger")
+                    return redirect(url_for("home"))
+
+                if existing is not None:
+                    # 退课后重新选: 复用原记录 (UNIQUE 约束不允许重复插入)
+                    cur.execute(
+                        f"UPDATE enrollment SET status='active', dropped_at=NULL "
+                        f"WHERE enrollment_id={existing[0]}")
+                else:
+                    cur.execute(
+                        f"INSERT INTO enrollment (student_id, course_id, status) "
+                        f"VALUES ({sid}, {course_id}, 'active')")
+                cur.execute("COMMIT")
+                flash(f"选课成功 (当前选课数 {current+1}/{capacity})", "success")
+            except Exception as e:
+                cur.execute("ROLLBACK")
+                raise
+    except Exception as e:
+        flash(f"选课失败: {e}", "danger")
+    return redirect(url_for("home"))
+
+
+# ---- 退课 ----
+@app.route("/drop/<int:course_id>", methods=["POST"])
+@login_required
+@role_required("student")
+def drop(course_id):
+    sid = session["user_id"]
+    try:
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute("BEGIN")
+            try:
+                cur.execute(
+                    f"SELECT enrollment_id FROM enrollment "
+                    f"WHERE student_id={sid} AND course_id={course_id} AND status='active'")
+                if cur.fetchone() is None:
+                    cur.execute("ROLLBACK")
+                    flash("未选过该课", "warning")
+                    return redirect(url_for("home"))
+                cur.execute(
+                    f"UPDATE enrollment SET status='dropped', dropped_at=CURRENT_TIMESTAMP "
+                    f"WHERE student_id={sid} AND course_id={course_id}")
+                cur.execute("COMMIT")
+                flash("已退课", "info")
+            except Exception as e:
+                cur.execute("ROLLBACK")
+                raise
+    except Exception as e:
+        flash(f"退课失败: {e}", "danger")
+    return redirect(url_for("home"))
+
+
+# ---- 课程详情 ----
+@app.route("/courses/<int:course_id>")
+@login_required
+def course_detail(course_id):
+    u = current_user()
+    course = query("""
+    SELECT c.course_id, c.name, c.capacity, c.credits, c.status,
+           t.real_name AS teacher_name, t.username AS teacher_username,
+           c.course_id IN (SELECT course_id FROM enrollment WHERE student_id=%s AND status='active') AS enrolled
+    FROM course c JOIN user t ON c.teacher_id = t.user_id
+    WHERE c.course_id = %s
+    """, (u[0], course_id), fetch="one")
+    if course is None:
+        abort(404)
+    owner = (u[2] == "teacher" and is_my_course(course_id, u[0]))
+    enrolled = is_enrolled(course_id, u[0]) if u[2] == "student" else False
+    # 只有授课教师或已选课学生才能看到资料清单 (未选课仍可浏览课程信息以便选课)
+    can_view_materials = owner or enrolled
+    materials = []
+    if can_view_materials:
+        materials = query("""
+        SELECT material_id, title, description, file_type, file_size, created_at
+        FROM material WHERE course_id = %s AND status='active' AND visibility='course'
+        ORDER BY created_at DESC
+        """, (course_id,))
+    notes = []
+    if u[2] == "student":
+        notes = query("""
+        SELECT note_id, title, content, created_at, updated_at
+        FROM note WHERE student_id = %s AND course_id = %s
+        ORDER BY updated_at DESC
+        """, (u[0], course_id))
+    enroll_count = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
+                         (course_id,), fetch="one")[0]
+    return render_template("course_detail.html", user=u, course=course,
+                           materials=materials, notes=notes, enroll_count=enroll_count,
+                           owner=owner, can_view_materials=can_view_materials,
+                           enrolled=enrolled)
+
+
+# ============================================================
+# P3: 教学资料 (教师) + 个人笔记 (学生)
+# ============================================================
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+ALLOWED_EXT = {"pdf", "doc", "docx", "txt", "md", "ppt", "pptx"}
+MAX_FILE_SIZE = 20 * 1024 * 1024
+
+
+def _ext_of(filename):
+    return filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+
+
+@app.route("/courses/<int:course_id>/materials/upload", methods=["POST"])
+@login_required
+@role_required("teacher")
+def material_upload(course_id):
+    """教师给自教课程上传资料. 先校验归属, 再校验文件."""
+    u = current_user()
+    if not is_my_course(course_id, u[0]):
+        abort(403)
+
+    f = request.files.get("file")
+    title = request.form.get("title", "").strip()
+    desc = request.form.get("description", "").strip()
+
+    if f is None or not f.filename:
+        flash("请选择要上传的文件", "warning")
+        return redirect(url_for("course_detail", course_id=course_id))
+
+    ext = _ext_of(f.filename)
+    if ext not in ALLOWED_EXT:
+        flash(f"不支持的文件类型 .{ext}，仅允许 {', '.join(sorted(ALLOWED_EXT))}", "danger")
+        return redirect(url_for("course_detail", course_id=course_id))
+
+    f.seek(0, os.SEEK_END)
+    size = f.tell()
+    f.seek(0)
+    if size == 0:
+        flash("文件内容为空", "danger")
+        return redirect(url_for("course_detail", course_id=course_id))
+    if size > MAX_FILE_SIZE:
+        flash("文件超过 20MB 上限", "danger")
+        return redirect(url_for("course_detail", course_id=course_id))
+
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    stored = f"{uuid.uuid4().hex}.{ext}"
+    abs_path = os.path.join(UPLOAD_DIR, stored)
+    rel_path = os.path.relpath(abs_path, BASE_DIR)
+    try:
+        f.save(abs_path)
+        mid = execute_and_lastid("""
+            INSERT INTO material
+                (course_id, uploader_id, title, description, file_path,
+                 file_type, file_size, visibility, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'course', 'active')
+        """, (course_id, u[0], title or f.filename, desc, rel_path, ext, size))
+    except Exception as e:
+        if os.path.exists(abs_path):
+            os.remove(abs_path)          # 入库失败不留孤儿文件
+        flash(f"上传失败: {e}", "danger")
+        return redirect(url_for("course_detail", course_id=course_id))
+
+    _try_index(rag_index.reindex_material, mid)   # P4: 上传成功即建索引
+    flash("资料上传成功", "success")
+    return redirect(url_for("course_detail", course_id=course_id))
+
+
+@app.route("/materials/<int:material_id>/delete", methods=["POST"])
+@login_required
+@role_required("teacher")
+def material_delete(material_id):
+    """软删除: 只改 status, 文件保留 (P4 同步失效 chunk)."""
+    u = current_user()
+    m = query("SELECT material_id, course_id, uploader_id FROM material "
+              "WHERE material_id=%s AND status='active'", (material_id,), fetch="one")
+    if m is None:
+        abort(404)
+    if m[2] != u[0] or not is_my_course(m[1], u[0]):
+        abort(403)
+    execute("UPDATE material SET status='deleted', deleted_at=CURRENT_TIMESTAMP "
+            "WHERE material_id=%s", (material_id,))
+    _try_index(rag_index.delete_chunks, "material", material_id)  # P4: 失效 chunk
+    flash("资料已删除", "info")
+    return redirect(url_for("course_detail", course_id=m[1]))
+
+
+@app.route("/materials/<int:material_id>/download")
+@login_required
+def material_download(material_id):
+    """下载权限: 学生必须已选该课; 教师必须是该课授课教师."""
+    u = current_user()
+    m = query("SELECT material_id, course_id, file_path, status FROM material "
+              "WHERE material_id=%s", (material_id,), fetch="one")
+    if m is None or m[3] != "active":
+        abort(404)
+    if u[2] == "student":
+        if not is_enrolled(m[1], u[0]):
+            abort(403)
+    else:
+        if not is_my_course(m[1], u[0]):
+            abort(403)
+
+    abs_path = m[2] if os.path.isabs(m[2]) else os.path.join(BASE_DIR, m[2])
+    if not os.path.exists(abs_path):
+        abort(404)
+    return send_file(abs_path, as_attachment=True)
+
+
+@app.route("/courses/<int:course_id>/notes", methods=["POST"])
+@login_required
+@role_required("student")
+def note_create(course_id):
+    u = current_user()
+    if not is_enrolled(course_id, u[0]):
+        abort(403)                        # 没选课不能写该课笔记
+    title = request.form.get("title", "").strip()
+    content = request.form.get("content", "").strip()
+    if not title or not content:
+        flash("标题和内容都不能为空", "warning")
+        return redirect(url_for("course_detail", course_id=course_id))
+    nid = execute_and_lastid(
+        "INSERT INTO note (student_id, course_id, title, content) "
+        "VALUES (%s, %s, %s, %s)", (u[0], course_id, title, content))
+    _try_index(rag_index.reindex_note, nid)   # P4: 新建笔记即建索引
+    flash("笔记已保存", "success")
+    return redirect(url_for("course_detail", course_id=course_id))
+
+
+@app.route("/notes/<int:note_id>/edit", methods=["POST"])
+@login_required
+@role_required("student")
+def note_edit(note_id):
+    u = current_user()
+    n = query("SELECT note_id, student_id, course_id FROM note WHERE note_id=%s",
+              (note_id,), fetch="one")
+    if n is None:
+        abort(404)
+    if n[1] != u[0]:
+        abort(403)                        # 服务端校验归属, 不依赖前端隐藏按钮
+    title = request.form.get("title", "").strip()
+    content = request.form.get("content", "").strip()
+    if not title or not content:
+        flash("标题和内容都不能为空", "warning")
+    else:
+        execute("UPDATE note SET title=%s, content=%s WHERE note_id=%s",
+                (title, content, note_id))
+        _try_index(rag_index.reindex_note, note_id)   # P4: 编辑即重建索引
+        flash("笔记已更新", "success")
+    return redirect(url_for("course_detail", course_id=n[2]))
+
+
+@app.route("/notes/<int:note_id>/delete", methods=["POST"])
+@login_required
+@role_required("student")
+def note_delete(note_id):
+    u = current_user()
+    n = query("SELECT note_id, student_id, course_id FROM note WHERE note_id=%s",
+              (note_id,), fetch="one")
+    if n is None:
+        abort(404)
+    if n[1] != u[0]:
+        abort(403)
+    execute("DELETE FROM note WHERE note_id=%s", (note_id,))
+    _try_index(rag_index.delete_chunks, "note", note_id)   # P4: 删除即清 chunk
+    flash("笔记已删除", "info")
+    return redirect(url_for("course_detail", course_id=n[2]))
+
+
+# ---- P5: RAG 智能问答 ----
+ASK_TOP_K = 4
+
+
+@app.route("/ask", methods=["GET", "POST"])
+@login_required
+def ask():
+    """RAG 问答: 检索(权限下推) → LLM → 落 qa_log + qa_citation → 展示引用."""
+    u = current_user()
+    question = ""
+    result = None
+
+    if request.method == "POST":
+        question = request.form.get("question", "").strip()
+        if not question:
+            flash("请输入问题", "warning")
+        else:
+            # 1) 检索: 权限过滤与向量排序在同一条 SQL 内完成
+            hits = rag_index.retrieve(u, question, top_k=ASK_TOP_K)
+
+            # 2) 组装上下文 (附来源标题 / 课程名)
+            contexts = []
+            for i, h in enumerate(hits, 1):
+                st, sid, ci, content, owner, cid, vis, chunk_id = h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]
+                title = rag_index.get_source_title(st, sid)
+                crow = query("SELECT name FROM course WHERE course_id=%s", (cid,), fetch="one")
+                contexts.append({
+                    "no": i,
+                    "chunk_id": chunk_id,
+                    "chunk_index": ci,
+                    "source_type": st,
+                    "source_id": sid,
+                    "course_id": cid,
+                    "course": crow[0] if crow else "未知课程",
+                    "kind": "课程资料" if st == "material" else "我的笔记",
+                    "title": title,
+                    "content": content,
+                    "visibility": vis,
+                })
+
+            # 3) 调 LLM (无 Key 自动降级为检索摘要)
+            answer_text, used_llm = llm.answer(question, contexts)
+
+            # 4) 落库: 问答日志 + 引用溯源 (同一事务, 避免"有答案无引用"的半成品)
+            with get_conn() as conn:
+                cur = conn.cursor()
+                cur.execute("BEGIN")
+                try:
+                    cur.execute(_fmt(
+                        "INSERT INTO qa_log (asker_id, question, answer) VALUES (%s, %s, %s)",
+                        (u[0], question, answer_text)))
+                    cur.execute("SELECT LAST_INSERT_ID()")
+                    qa_id = cur.fetchone()[0]
+                    for c in contexts:
+                        snippet = (c["content"] or "").replace("\n", " ")[:180]
+                        cur.execute(_fmt(
+                            "INSERT INTO qa_citation "
+                            "(qa_id, source_type, source_id, chunk_index, chunk_id, content_snippet) "
+                            "VALUES (%s, %s, %s, %s, %s, %s)",
+                            (qa_id, c["source_type"], c["source_id"],
+                             c["chunk_index"], c["chunk_id"], snippet)))
+                    cur.execute("COMMIT")
+                except Exception:
+                    cur.execute("ROLLBACK")
+                    raise
+
+            result = {
+                "qa_id": qa_id,
+                "answer": answer_text,
+                "used_llm": used_llm,
+                "contexts": contexts,
+            }
+
+    history = query("""
+        SELECT q.qa_id, q.question, q.created_at,
+               (SELECT COUNT(*) FROM qa_citation c WHERE c.qa_id = q.qa_id) AS n_cite
+        FROM qa_log q
+        WHERE q.asker_id = %s
+        ORDER BY q.qa_id DESC LIMIT 10
+    """, (u[0],))
+    return render_template("ask.html", user=u, question=question,
+                           result=result, history=history,
+                           llm_ready=llm.is_available())
+
+
+# ---- 404 / 403 ----
+@app.errorhandler(404)
+def nf(e):
+    return render_template("error.html", code=404, msg="页面不存在"), 404
+
+
+@app.errorhandler(403)
+def forbidden(e):
+    return render_template("error.html", code=403, msg="无权访问"), 403
+
+
+@app.errorhandler(413)
+def too_large(e):
+    return render_template("error.html", code=413, msg="上传内容超过 20MB 上限"), 413
+
+
+@app.errorhandler(500)
+def srverr(e):
+    return render_template("error.html", code=500, msg="服务器内部错误"), 500
+
+
+if __name__ == "__main__":
+    # 启动前确保数据库已初始化
+    try:
+        seekdb_db.init()
+        test_conn = seekdb.connect(database=DB_NAME, autocommit=True)
+        test_conn.cursor().execute("SELECT 1")
+        test_conn.close()
+        print(f"[app.py] SeekDB 已连到 {DB_NAME}")
+    except Exception as e:
+        print(f"[app.py] 数据库未就绪? 请先运行 init_db.py. 错误: {e}")
+        sys.exit(1)
+    # 嵌入式 SeekDB 只有干净 close 才落盘, 这里用 try/finally 兜底,
+    # 配合 db.py 的 atexit + SIGTERM 处理器, 确保退出时写回数据.
+    try:
+        app.run(host="0.0.0.0", port=5000, debug=False)
+    finally:
+        seekdb_db.close()
+        print("[app.py] SeekDB 实例已关闭, 数据已落盘")

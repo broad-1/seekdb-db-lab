@@ -1,0 +1,6 @@
+flask>=3.0
+werkzeug>=3.0
+seekdb>=1.4.0
+pyseekdb==1.4.0.post1
+python-docx>=1.1
+pypdf>=4.0

@@ -1,7 +1,20 @@
+# 本仓库只保留题目二（智能课程管理与学习知识库系统）
+# 以下为其它实验/课程材料，仅本地保留，不纳入版本管理
+
 # 工具缓存与临时产物
 .screenshots/
 .trae-html-share-packages/
 _docx_extract/
+cj.txt
+
+# 其它实验与样例
+seekdb-lab1-rag-guide/
+seekdb+AI应用实验样例 (1)/
+seekdb+AI应用实验样例 (1).zip
+SeekDB_实验0_*.docx
+SeekDB_实验0_*.pdf
+SeekDB_实验1_*.docx
+截图/
 
 # 压缩包
 *.zip

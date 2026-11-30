@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}{{ course[1] }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('home') }}">首页</a></li>
+    <li class="breadcrumb-item active">{{ course[1] }}</li>
+  </ol>
+</nav>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <h4>{{ course[1] }}</h4>
+    <p class="text-muted mb-1">
+      授课教师: {{ course[5] }} ({{ course[6] }}) ·
+      学分: {{ course[3] }} ·
+      容量: {{ course[2] }} ·
+      已选: <strong>{{ enroll_count }}</strong>
+      {% if course[7] %}<span class="badge bg-success ms-2">已选</span>{% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-6">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white"><strong>📂 教学资料 ({{ materials|length }})</strong></div>
+      <div class="card-body p-0">
+        {% if not can_view_materials %}
+        <p class="text-muted p-3 mb-0">选课后即可查看本课程资料清单。</p>
+        {% elif materials %}
+        <ul class="list-group list-group-flush">
+          {% for m in materials %}
+          <li class="list-group-item d-flex justify-content-between align-items-start">
+            <div>
+              <div class="fw-bold">{{ m[1] }}</div>
+              <small class="text-muted">
+                {{ m[2] or '无描述' }} · .{{ m[3] }} · {{ (m[4] / 1024)|int }} KB
+              </small>
+            </div>
+            <div class="d-flex gap-2">
+              <a class="btn btn-sm btn-outline-secondary"
+                 href="{{ url_for('material_download', material_id=m[0]) }}">下载</a>
+              {% if owner %}
+              <form method="post" action="{{ url_for('material_delete', material_id=m[0]) }}"
+                    onsubmit="return confirm('确定删除该资料?')">
+                <button class="btn btn-sm btn-outline-danger">删除</button>
+              </form>
+              {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted p-3">暂无资料</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if owner %}
+    <div class="card shadow-sm">
+      <div class="card-header bg-white"><strong>⬆️ 上传资料</strong></div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data"
+              action="{{ url_for('material_upload', course_id=course[0]) }}">
+          <div class="mb-2">
+            <input class="form-control form-control-sm" name="title"
+                   placeholder="资料标题 (留空则用文件名)">
+          </div>
+          <div class="mb-2">
+            <input class="form-control form-control-sm" name="description"
+                   placeholder="简介 (可选)">
+          </div>
+          <div class="mb-2">
+            <input class="form-control form-control-sm" type="file" name="file" required>
+            <div class="form-text">允许 pdf / doc / docx / txt / md / ppt / pptx，单个不超过 20MB</div>
+          </div>
+          <button class="btn btn-sm btn-primary">上传</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if user[2] == 'student' %}
+  <div class="col-md-6">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white"><strong>✍️ 写笔记</strong></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('note_create', course_id=course[0]) }}">
+          <div class="mb-2">
+            <input class="form-control form-control-sm" name="title"
+                   placeholder="笔记标题" required>
+          </div>
+          <div class="mb-2">
+            <textarea class="form-control form-control-sm" name="content" rows="4"
+                      placeholder="笔记内容" required></textarea>
+          </div>
+          <button class="btn btn-sm btn-primary">保存笔记</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header bg-white"><strong>📝 我的笔记 ({{ notes|length }})</strong></div>
+      <div class="card-body p-0">
+        {% if notes %}
+        <ul class="list-group list-group-flush">
+          {% for n in notes %}
+          <li class="list-group-item" id="note-{{ n[0] }}">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="fw-bold">{{ n[1] }}</div>
+              <form method="post" action="{{ url_for('note_delete', note_id=n[0]) }}"
+                    onsubmit="return confirm('确定删除这条笔记?')">
+                <button class="btn btn-sm btn-outline-danger">删除</button>
+              </form>
+            </div>
+            <small class="text-muted">{{ n[2][:80] }}{% if n[2]|length > 80 %}…{% endif %}</small>
+
+            <details class="mt-2">
+              <summary class="small text-primary" style="cursor:pointer">编辑</summary>
+              <form method="post" class="mt-2"
+                    action="{{ url_for('note_edit', note_id=n[0]) }}">
+                <input class="form-control form-control-sm mb-1" name="title"
+                       value="{{ n[1] }}" required>
+                <textarea class="form-control form-control-sm mb-1" name="content"
+                          rows="3" required>{{ n[2] }}</textarea>
+                <button class="btn btn-sm btn-outline-primary">保存修改</button>
+              </form>
+            </details>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted p-3">这门课还没做笔记</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

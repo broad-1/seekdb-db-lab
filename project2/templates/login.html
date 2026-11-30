@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}登录 - 智能课程管理系统{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5 col-lg-4">
+    <div class="card shadow">
+      <div class="card-body p-4">
+        <h3 class="card-title text-center mb-4">🔐 登录</h3>
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label">用户名</label>
+            <input type="text" name="username" class="form-control" required autofocus>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">密码</label>
+            <input type="password" name="password" class="form-control" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">登录</button>
+        </form>
+        <hr>
+        <div class="text-muted small">
+          <strong>测试账号 (密码统一为 abc123):</strong>
+          <br>教师: liubo / dianachen
+          <br>学生: alice / charlie / david / emily / frank
+          <br><em>密码经 werkzeug hash 校验, 输入错误会被拒绝</em>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

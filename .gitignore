@@ -1,0 +1,12 @@
+# 工具缓存与临时产物
+.screenshots/
+.trae-html-share-packages/
+_docx_extract/
+
+# 压缩包
+*.zip
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store

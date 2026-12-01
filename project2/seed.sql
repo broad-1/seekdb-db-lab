@@ -65,9 +65,11 @@ INSERT INTO note (student_id, course_id, title, content) VALUES
 -- emily(6)
 (6, 1, 'SQL查询优化笔记', '优化器步骤: 生成逻辑计划, 规则优化, 物理计划选择. 全表扫描 vs 索引扫描由代价估计决定.'),
 (6, 3, 'HTTP笔记',        'HTTP/1.1 默认长连接, Pipeline流水线；HTTP/2 多路复用 + HPACK压缩头部.'),
--- frank(7)
-(7, 1, '范式笔记',        'BCNF vs 3NF: BCNF要求每个决定因子都是候选键. 3NF允许主属性传递依赖.'),
-(7, 3, 'UDP笔记',         'UDP无连接, 不可靠, 无流控, 但延迟低开销小. 应用: DNS DHCP 流媒体.');
+-- frank(7) 只选了课程1, 笔记也只落在课程1
+(7, 1, '范式笔记',        'BCNF vs 3NF: BCNF要求每个决定因子都是候选键. 3NF允许主属性传递依赖.');
+-- emily(6) 选了课程3, 网络相关笔记归属她
+INSERT INTO note (student_id, course_id, title, content) VALUES
+(6, 3, 'UDP笔记',         'UDP无连接, 不可靠, 无流控, 但延迟低开销小. 应用: DNS DHCP 流媒体.');
 
 -- ------- 验证预期 -------
 -- SELECT COUNT(*) FROM user;              -- 7

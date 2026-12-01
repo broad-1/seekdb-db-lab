@@ -15,7 +15,7 @@ erDiagram
     note     ||--o{ doc_chunk : "source_type=note"
     user     ||--o{ qa_log : "asker_id 提问"
     qa_log   ||--o{ qa_citation : "被引用"
-    doc_chunk||--o{ qa_citation : "引用出处"
+    doc_chunk||--o{ qa_citation : "引用出处 (chunk_id 软关联, 可空)"
 
     user {
         int    user_id         PK AUTO_INCREMENT
@@ -99,8 +99,12 @@ erDiagram
     }
 
     qa_citation {
-        int    qa_id           PK FK→qa_log
-        int    chunk_id        PK FK→doc_chunk
+        int     qa_id           PK FK→qa_log
+        varchar source_type     PK NOT NULL CHECK(material|note)
+        int     source_id       PK NOT NULL
+        int     chunk_index     PK NOT NULL
+        int     chunk_id        "软关联 doc_chunk, 可空"
+        varchar content_snippet "引用片段快照"
     }
 ```
 

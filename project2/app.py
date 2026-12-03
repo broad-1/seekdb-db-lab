@@ -201,7 +201,9 @@ def home():
         rows = query(sql, tuple(params))
         return render_template("teacher_home.html", user=u, courses=rows, kw=kw)
     else:
-        # 学生: 已选课程 + 全部可开课 (未选的, 支持按课程/教师筛选)
+        # 学生: 已选课程 + 全部可开课 (未选的, 支持课程/教师/学期/学分筛选)
+        sem = request.args.get("semester", "").strip()
+        cr = request.args.get("credits", "").strip()
         enrolled = query("""
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
                e.status AS enroll_status
@@ -226,10 +228,27 @@ def home():
         if kw:
             sql += " AND (c.name LIKE %s OR t.real_name LIKE %s)"
             params += [f"%{kw}%", f"%{kw}%"]
+        if sem:
+            sql += " AND c.semester = %s"
+            params.append(sem)
+        if cr:
+            try:
+                credits_val = float(cr)
+            except ValueError:
+                cr = ""      # 非法学分输入忽略, 不参与筛选
+            else:
+                sql += " AND c.credits = %s"
+                params.append(credits_val)
         sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name ORDER BY c.course_id"
         open_courses = query(sql, tuple(params))
+        semesters = query("SELECT DISTINCT semester FROM course "
+                          "WHERE status='active' ORDER BY semester")
+        credit_opts = query("SELECT DISTINCT credits FROM course "
+                            "WHERE status='active' ORDER BY credits")
         return render_template("student_home.html", user=u,
-                               enrolled=enrolled, open_courses=open_courses, kw=kw)
+                               enrolled=enrolled, open_courses=open_courses, kw=kw,
+                               semesters=semesters, credit_opts=credit_opts,
+                               sem=sem, cr=cr)
 
 
 # ---- 选课 (P2 核心事务) ----
@@ -447,11 +466,20 @@ def course_detail(course_id):
             """, (course_id, u[0]))
     enroll_count = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
                          (course_id,), fetch="one")[0]
+    # 授课教师可见选课学生名单 (学生之间互相不可见)
+    roster = []
+    if owner:
+        roster = query("""
+        SELECT u.user_id, u.username, u.real_name, e.enrolled_at
+        FROM enrollment e JOIN user u ON e.student_id = u.user_id
+        WHERE e.course_id = %s AND e.status = 'active'
+        ORDER BY e.enrolled_at
+        """, (course_id,))
     return render_template("course_detail.html", user=u, course=course,
                            materials=materials, notes=notes, enroll_count=enroll_count,
                            owner=owner, can_view_materials=can_view_materials,
                            enrolled=enrolled, kw=kw, ftype=ftype,
-                           my_materials=my_materials)
+                           my_materials=my_materials, roster=roster)
 
 
 # ============================================================

@@ -198,6 +198,32 @@ CREATE TABLE qa_citation (
     INDEX idx_citation_source (source_type, source_id)
 ) ENGINE=InnoDB;
 
+-- ------------------------------------------------------------
+-- 9. v_course_stats: 课程容量统计视图
+--    对应查询场景: 首页/报表的"已选人数、剩余名额", 避免每处重复写 GROUP BY
+-- ------------------------------------------------------------
+CREATE OR REPLACE VIEW v_course_stats AS
+SELECT c.course_id, c.name, c.teacher_id, c.semester, c.credits, c.capacity,
+       COUNT(e.enrollment_id)                 AS enrolled,
+       c.capacity - COUNT(e.enrollment_id)    AS remaining
+FROM course c
+LEFT JOIN enrollment e
+       ON c.course_id = e.course_id AND e.status = 'active'
+GROUP BY c.course_id, c.name, c.teacher_id, c.semester, c.credits, c.capacity;
+
+-- ------------------------------------------------------------
+-- 10. v_material_stats: 资料按课程 / 类型统计视图
+--     对应查询场景: 教师资料管理页与答辩演示的分类统计
+-- ------------------------------------------------------------
+CREATE OR REPLACE VIEW v_material_stats AS
+SELECT c.course_id, c.name AS course_name, m.file_type,
+       COUNT(*)          AS cnt,
+       SUM(m.file_size)  AS total_size
+FROM material m
+JOIN course c ON m.course_id = c.course_id
+WHERE m.status = 'active'
+GROUP BY c.course_id, c.name, m.file_type;
+
 -- ============================================================
 -- 索引设计说明 (报告里要写为什么)
 -- ============================================================

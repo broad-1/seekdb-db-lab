@@ -186,6 +186,16 @@ try:
 except Exception as e:
     print(f"Q6 UNIQUE 约束拦截: {str(e)[:60]}")
 
+# Q7: 视图 - 课程容量统计
+cursor.execute("SELECT course_id, name, capacity, enrolled, remaining "
+               "FROM v_course_stats ORDER BY course_id")
+print("Q7 课程统计视图:", cursor.fetchall())
+
+# Q8: 视图 - 资料按课程/类型统计
+cursor.execute("SELECT course_name, file_type, cnt FROM v_material_stats "
+               "ORDER BY course_id, file_type")
+print("Q8 资料统计视图:", cursor.fetchall())
+
 conn.close()
 inst.close()
 print("\n=== P1 全部完成 ✓ ===")

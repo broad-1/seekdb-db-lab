@@ -36,10 +36,30 @@
       </div>
     </div>
 
-    <form class="d-flex gap-2 mb-2" method="get">
-      <input class="form-control form-control-sm" name="q" value="{{ kw }}"
-             placeholder="按课程名或教师姓名搜索">
-      <button class="btn btn-sm btn-outline-secondary">搜索</button>
+    <form class="row g-2 mb-2" method="get">
+      <div class="col-5">
+        <input class="form-control form-control-sm" name="q" value="{{ kw }}"
+               placeholder="按课程名或教师姓名搜索">
+      </div>
+      <div class="col-3">
+        <select class="form-select form-select-sm" name="semester">
+          <option value="">全部学期</option>
+          {% for s in semesters %}
+          <option value="{{ s[0] }}" {{ 'selected' if sem == s[0] }}>{{ s[0] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-2">
+        <select class="form-select form-select-sm" name="credits">
+          <option value="">全部学分</option>
+          {% for c in credit_opts %}
+          <option value="{{ c[0] }}" {{ 'selected' if cr == c[0]|string }}>{{ c[0] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-2">
+        <button class="btn btn-sm btn-outline-secondary w-100">筛选</button>
+      </div>
     </form>
 
     <div class="card shadow-sm">

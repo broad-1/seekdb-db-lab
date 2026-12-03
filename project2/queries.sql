@@ -136,12 +136,22 @@ WHERE qc.source_type = 'material'
   AND qc.source_id NOT IN (SELECT material_id FROM material);
 
 -- ------------------------------------------------------------
--- 六、向量检索（权限过滤 + 距离排序 同一条 SQL）
+-- 六、视图（定义见 schema.sql 第 9/10 节）
+-- ------------------------------------------------------------
+
+-- 16. 课程容量统计视图
+SELECT * FROM v_course_stats ORDER BY remaining ASC;
+
+-- 17. 资料按课程 / 类型统计视图
+SELECT * FROM v_material_stats ORDER BY course_id, file_type;
+
+-- ------------------------------------------------------------
+-- 七、向量检索（权限过滤 + 距离排序 同一条 SQL）
 --     实际向量由 pyseekdb 嵌入模型生成, 共 384 维;
 --     这里用 [0.01, 0.02, ...] 表示占位, 执行时替换为真实向量串。
 -- ------------------------------------------------------------
 
--- 16. 学生可见范围: 已选课程的公开资料 ∪ 自己的私有笔记
+-- 18. 学生可见范围: 已选课程的公开资料 ∪ 自己的私有笔记
 SELECT source_type, source_id, chunk_index, content,
        L2_DISTANCE(embedding, '[...384 维向量...]') AS dist
 FROM doc_chunk
@@ -152,7 +162,7 @@ WHERE (visibility = 'course' AND course_id IN (
 ORDER BY dist ASC
 LIMIT 5;
 
--- 17. 教师可见范围: 自己所教课程的公开资料
+-- 19. 教师可见范围: 自己所教课程的公开资料
 SELECT source_type, source_id, chunk_index, content,
        L2_DISTANCE(embedding, '[...384 维向量...]') AS dist
 FROM doc_chunk

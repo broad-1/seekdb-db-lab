@@ -14,6 +14,7 @@ USE project2;
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS qa_citation;
 DROP TABLE IF EXISTS qa_log;
+DROP TABLE IF EXISTS chunk_term;
 DROP TABLE IF EXISTS doc_chunk;
 DROP TABLE IF EXISTS note;
 DROP TABLE IF EXISTS material;
@@ -162,6 +163,24 @@ CREATE TABLE doc_chunk (
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
+-- 6.1 chunk_term: 倒排索引 (混合检索的词法分支)
+--     与 doc_chunk 同生命周期: chunk 删除时级联删除词项,
+--     避免重建索引后残留旧词项导致关键词召回脏数据.
+-- ------------------------------------------------------------
+CREATE TABLE chunk_term (
+    chunk_id INT         NOT NULL,
+    term     VARCHAR(50) NOT NULL,     -- 中文二元组 / 英文数字词
+    tf       INT         NOT NULL DEFAULT 1,
+
+    PRIMARY KEY (chunk_id, term),
+
+    FOREIGN KEY (chunk_id) REFERENCES doc_chunk(chunk_id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+
+    INDEX idx_term (term)               -- 关键词检索: WHERE term IN (...)
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
 -- 7. qa_log: 问答日志
 -- ------------------------------------------------------------
 CREATE TABLE qa_log (
@@ -234,3 +253,4 @@ GROUP BY c.course_id, c.name, m.file_type;
 -- idx_note_student_course: 学生按课程查自己的笔记
 -- idx_chunk_course_owner:  RAG 权限过滤: course_id IN (...) AND visibility=...
 -- idx_chunk_source:        资料/笔记变更时定位待清理 chunk
+-- idx_term:                倒排表按词项定位候选 chunk (混合检索的关键词分支)

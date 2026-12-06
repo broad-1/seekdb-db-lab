@@ -23,3 +23,8 @@ SeekDB_实验1_*.docx
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 本地设计与验收辅助材料（不纳入版本管理）
+design_preview/
+db-acceptance-guide/
+~$*

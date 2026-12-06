@@ -1,77 +1,130 @@
 {% extends "base.html" %}
-{% block title %}智能问答 - 智能课程管理系统{% endblock %}
-{% block content %}
+{% block title %}智能问答 · 智能课程管理系统{% endblock %}
 
-<div class="d-flex align-items-center mb-3">
-  <h4 class="mb-0">🤖 课程知识库问答</h4>
-  {% if llm_ready %}
-    <span class="badge bg-success ms-2">大模型已启用</span>
-  {% else %}
-    <span class="badge bg-secondary ms-2">检索摘要模式（未配置 API Key）</span>
-  {% endif %}
-</div>
+{% block main %}
+<main class="shelf ask-shelf">
 
-<p class="text-muted small mb-3">
-  检索范围：你已选课程的教师公开资料 ∪ 你自己的笔记。权限过滤在数据库端完成，不会返回他人私有内容。
-</p>
-
-<form method="post" class="mb-4">
-  <div class="input-group">
-    <input type="text" name="question" class="form-control form-control-lg"
-           placeholder="例如：数据库事务的 ACID 特性是什么？" value="{{ question }}" autofocus>
-    <button class="btn btn-primary btn-lg" type="submit">提问</button>
+  <div class="shelf-head">
+    <div>
+      <div class="shelf-eyebrow">RAG Q&amp;A · 课程知识问答</div>
+      <h1 class="shelf-title">向知识库提问</h1>
+      <p class="shelf-sub">
+        检索范围：{{ scope.desc }}。权限过滤写在检索 SQL 中，引用可回到原文片段。
+      </p>
+    </div>
+    <span class="stamp {{ 'done' if llm_ready }}">{{ '大模型已启用' if llm_ready else '检索摘要模式' }}</span>
   </div>
-</form>
 
-{% if result %}
-<div class="card shadow-sm mb-4">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center">
-    <strong>回答</strong>
-    <span class="text-muted small">
-      {% if result.used_llm %}由大模型生成{% else %}检索摘要{% endif %} · 问答编号 #{{ result.qa_id }}
-    </span>
-  </div>
-  <div class="card-body">
-    <div class="mb-3" style="white-space:pre-wrap; line-height:1.8;">{{ result.answer }}</div>
+  <form method="post" class="ask-form">
+    <div class="ask-input-row">
+      <input type="text" name="question" value="{{ question }}" required autofocus
+             placeholder="例如：BCNF 与 3NF 的区别是什么？">
+      <button class="btn-line seal ask-submit" type="submit">提问</button>
+    </div>
+    <div class="ask-options">
+      <span class="ask-label">检索方式</span>
+      <select name="mode">
+        {% for key, label in mode_labels.items() %}
+        <option value="{{ key }}" {{ 'selected' if mode == key }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <span class="ask-hint">切换检索方式，可对比同一问题的引用结果</span>
+    </div>
+  </form>
+
+  {% if result %}
+  <section class="answer-card">
+    <div class="answer-head">
+      <div>
+        <div class="answer-eyebrow">Answer</div>
+        <h2>回答</h2>
+      </div>
+      <span class="answer-meta">#{{ result.qa_id }} · {{ '大模型生成' if result.used_llm else '检索摘要' }}</span>
+    </div>
+
+    <div class="answer-body">{{ result.answer }}</div>
+
+    <div class="audit">
+      <div class="audit-head">
+        <span class="audit-eyebrow">Retrieval Audit</span>
+        <b>检索与权限审计</b>
+      </div>
+      <div class="audit-grid">
+        <div>
+          <span>实际走向</span>
+          <b>{{ '关键词 BM25' if result.retrieval.branch == 'lexical' else ('语义向量' if result.retrieval.branch == 'vector' else 'RRF 融合') }}</b>
+        </div>
+        <div>
+          <span>关键词置信度</span>
+          <b>
+            {% if result.retrieval.confidence is not none %}
+              {{ '%.2f'|format(result.retrieval.confidence) }}{% if result.retrieval.threshold is not none %} / 阈值 {{ '%.2f'|format(result.retrieval.threshold) }}{% endif %}
+            {% else %}—{% endif %}
+          </b>
+        </div>
+        <div><span>权限内片段</span><b>{{ scope.chunks }} 个</b></div>
+        <div><span>本次引用</span><b>{{ result.contexts|length }} 条</b></div>
+        <div class="wide">
+          <span>权限排除</span>
+          <b>他人私有笔记 {{ scope.ex_notes }} 条 · 片段 {{ scope.ex_chunks }} 个</b>
+        </div>
+      </div>
+      <p class="audit-note">{{ result.retrieval.reason }}；引用只来自{{ scope.desc }}。</p>
+    </div>
 
     {% if result.contexts %}
-    <hr>
-    <div class="fw-bold mb-2">引用来源</div>
-    <ol class="mb-0">
+    <div class="cite-list">
+      <div class="cite-title">引用来源 <span>{{ result.contexts|length }} 条</span></div>
       {% for c in result.contexts %}
-      <li class="mb-2">
-        {% if c.source_type == 'material' %}
-          <a href="{{ url_for('material_download', material_id=c.source_id) }}">《{{ c.title }}》</a>
-        {% else %}
-          <a href="{{ url_for('course_detail', course_id=c.course_id) }}#note-{{ c.source_id }}">《{{ c.title }}》</a>
-        {% endif %}
-        <span class="badge bg-light text-dark border">{{ c.kind }}</span>
-        <span class="text-muted small">课程：{{ c.course }}</span>
-        <div class="text-muted small mt-1" style="white-space:pre-wrap;">{{ c.content[:120] }}{% if c.content|length > 120 %}…{% endif %}</div>
-      </li>
+      <article class="cite">
+        <span class="cite-no">{{ "%02d"|format(loop.index) }}</span>
+        <div class="cite-main">
+          <div class="cite-line">
+            <a class="cite-link" href="{{ url_for('evidence', chunk_id=c.chunk_id) }}">《{{ c.title }}》</a>
+            <span class="stamp mini">{{ c.kind }}</span>
+            {% if c.score is not none %}
+            <span class="cite-score">得分 {{ '%.3f'|format(c.score) }}</span>
+            {% endif %}
+          </div>
+          <div class="cite-meta">
+            <span>课程：{{ c.course }}</span>
+            <span>片段 #{{ c.chunk_index }}</span>
+            <span>{{ '课程公开资料' if c.visibility == 'course' else '私有笔记' }}</span>
+            <a href="{{ url_for('evidence', chunk_id=c.chunk_id) }}">查看原文片段 →</a>
+          </div>
+          <p class="cite-text">{{ c.content[:140] }}{% if c.content|length > 140 %}…{% endif %}</p>
+        </div>
+      </article>
       {% endfor %}
-    </ol>
+    </div>
     {% else %}
-    <div class="text-muted">没有检索到可引用的资料。</div>
+    <div class="record-empty">没有检索到可引用的资料。换一种问法，或先上传相关笔记。</div>
     {% endif %}
-  </div>
-</div>
-{% endif %}
+  </section>
+  {% endif %}
 
-{% if history %}
-<div class="card shadow-sm">
-  <div class="card-header bg-white"><strong>我的提问记录</strong></div>
-  <ul class="list-group list-group-flush">
-    {% for h in history %}
-    <li class="list-group-item d-flex justify-content-between align-items-center">
-      <span>{{ h[1] }}</span>
-      <span class="text-muted small">
-        {{ h[3] }} 条引用 · {{ h[2] }}
-      </span>
-    </li>
-    {% endfor %}
-  </ul>
-</div>
-{% endif %}
+  {% if history %}
+  <section class="history">
+    <div class="section-head">
+      <h2><span class="idx">RECENT</span>我的提问</h2>
+      <span class="count">{{ history|length }} 条</span>
+    </div>
+    <div class="record-list">
+      {% for h in history %}
+      <article class="record">
+        <span class="record-no">{{ "%02d"|format(loop.index) }}</span>
+        <div>
+          <div class="record-title">{{ h[1] }}</div>
+          <div class="record-meta">
+            <span>{{ h[3] }} 条引用</span>
+            <span>{{ h[2] }}</span>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 
+</main>
 {% endblock %}

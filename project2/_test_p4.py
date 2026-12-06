@@ -125,7 +125,7 @@ print(f"   {sA[1]} 命中 {len(rA)} 条, {sB[1]} 命中 {len(rB)} 条")
 # 每个学生的结果必须满足: (course 属于自己已选 且 visibility='course') OR (自己的 private note)
 def ok(user, row):
     uid, role = user[0], user[2]
-    # retrieve() 现返回 9 列, 前 7 列语义固定
+    # retrieve() 现返回 10 列 (混合检索得分/距离在后两列), 前 7 列语义固定
     src, sid, idx, content, owner, cid, vis = row[:7]
     if vis == "private":
         return owner == uid

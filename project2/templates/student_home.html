@@ -1,115 +1,135 @@
 {% extends "base.html" %}
-{% block title %}学生首页 - 智能课程管理系统{% endblock %}
+{% block title %}课程目录 · 智能课程管理系统{% endblock %}
 
-{% block content %}
-<h3 class="mb-4">👋 {{ user[3] }} (学生)</h3>
+{% block main %}
+<main class="shelf">
 
-<div class="row">
-  <div class="col-md-8">
-    <div class="card shadow-sm mb-4">
-      <div class="card-header bg-white"><strong>✅ 已选课程</strong></div>
-      <div class="card-body p-0">
+  <div class="shelf-head">
+    <div>
+      <div class="shelf-eyebrow">Student Record · 学籍档案</div>
+      <h1 class="shelf-title">我的课程目录</h1>
+      <p class="shelf-sub">
+        学生 {{ user[3] }} · 学号 {{ user[1] }} ·
+        在修 {{ enrolled|length }} 门 · 可选 {{ open_courses|length }} 门
+      </p>
+    </div>
+    <span class="stamp done">在册学生</span>
+  </div>
+
+  <div class="shelf-grid">
+
+    <div class="shelf-main">
+
+      <section class="shelf-section">
+        <div class="section-head">
+          <h2><span class="idx">01</span>在修课程</h2>
+          <span class="count">{{ enrolled|length }} ENTRIES</span>
+        </div>
+
         {% if enrolled %}
-        <table class="table table-hover mb-0">
-          <thead class="table-light">
-            <tr><th>课程</th><th>教师</th><th>容量</th><th></th></tr>
-          </thead>
-          <tbody>
+        <div class="record-list">
           {% for c in enrolled %}
-            <tr>
-              <td><a href="{{ url_for('course_detail', course_id=c[0]) }}">{{ c[1] }}</a></td>
-              <td>{{ c[3] }}</td>
-              <td>{{ c[2] }}</td>
-              <td>
-                <form method="post" action="{{ url_for('drop', course_id=c[0]) }}"
-                      onsubmit="return confirm('确定退课?')">
-                  <button class="btn btn-sm btn-outline-danger">退课</button>
-                </form>
-              </td>
-            </tr>
+          <article class="record">
+            <span class="record-no">{{ "%02d"|format(loop.index) }}</span>
+            <div>
+              <a class="record-title" href="{{ url_for('course_detail', course_id=c[0]) }}">{{ c[1] }}</a>
+              <div class="record-meta">
+                <span>教师 <b>{{ c[3] }}</b></span>
+                <span>容量 <b>{{ c[2] }}</b></span>
+              </div>
+            </div>
+            <div class="record-actions">
+              <span class="stamp done">在修</span>
+              <form method="post" action="{{ url_for('drop', course_id=c[0]) }}"
+                    onsubmit="return confirm('确定退课?')">
+                <button class="btn-line seal">退课</button>
+              </form>
+            </div>
+          </article>
           {% endfor %}
-          </tbody>
-        </table>
+        </div>
         {% else %}
-        <p class="text-muted p-3">你还没选任何课。下方列出了可抢的课程。</p>
+        <div class="record-empty">本学年还没有登记课程。从下方目录中挑选一门开始。</div>
         {% endif %}
-      </div>
-    </div>
+      </section>
 
-    <form class="row g-2 mb-2" method="get">
-      <div class="col-5">
-        <input class="form-control form-control-sm" name="q" value="{{ kw }}"
-               placeholder="按课程名或教师姓名搜索">
-      </div>
-      <div class="col-3">
-        <select class="form-select form-select-sm" name="semester">
-          <option value="">全部学期</option>
-          {% for s in semesters %}
-          <option value="{{ s[0] }}" {{ 'selected' if sem == s[0] }}>{{ s[0] }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-2">
-        <select class="form-select form-select-sm" name="credits">
-          <option value="">全部学分</option>
-          {% for c in credit_opts %}
-          <option value="{{ c[0] }}" {{ 'selected' if cr == c[0]|string }}>{{ c[0] }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-2">
-        <button class="btn btn-sm btn-outline-secondary w-100">筛选</button>
-      </div>
-    </form>
+      <section class="shelf-section">
+        <div class="section-head">
+          <h2><span class="idx">02</span>可选课程</h2>
+          <span class="count">{{ open_courses|length }} OPEN</span>
+        </div>
 
-    <div class="card shadow-sm">
-      <div class="card-header bg-white"><strong>🎯 可抢课程</strong></div>
-      <div class="card-body p-0">
+        <form class="filterbar" method="get">
+          <input name="q" value="{{ kw }}" placeholder="按课程名或教师姓名检索" aria-label="搜索课程">
+          <select name="semester" aria-label="学期">
+            <option value="">全部学期</option>
+            {% for s in semesters %}
+            <option value="{{ s[0] }}" {{ 'selected' if sem == s[0] }}>{{ s[0] }}</option>
+            {% endfor %}
+          </select>
+          <select name="credits" aria-label="学分">
+            <option value="">全部学分</option>
+            {% for c in credit_opts %}
+            <option value="{{ c[0] }}" {{ 'selected' if cr == c[0]|string }}>{{ c[0] }} 学分</option>
+            {% endfor %}
+          </select>
+          <button class="btn-line" type="submit">筛选</button>
+        </form>
+
         {% if open_courses %}
-        <table class="table table-hover mb-0">
-          <thead class="table-light">
-            <tr><th>课程</th><th>教师</th><th>已选/容量</th><th></th></tr>
-          </thead>
-          <tbody>
+        <div class="record-list">
           {% for c in open_courses %}
-            <tr>
-              <td><a href="{{ url_for('course_detail', course_id=c[0]) }}">{{ c[1] }}</a></td>
-              <td>{{ c[3] }}</td>
-              <td>
-                <div class="progress" style="height:8px">
-                  <div class="progress-bar {% if c[4]/c[2] > 0.85 %}bg-warning{% endif %}"
-                       style="width:{{ (c[4] / c[2] * 100)|int }}%"></div>
+          <article class="record">
+            <span class="record-no">{{ "%02d"|format(loop.index) }}</span>
+            <div>
+              <a class="record-title" href="{{ url_for('course_detail', course_id=c[0]) }}">{{ c[1] }}</a>
+              <div class="record-meta">
+                <span>教师 <b>{{ c[3] }}</b></span>
+                <span>容量 <b>{{ c[2] }}</b></span>
+              </div>
+            </div>
+            <div class="record-actions">
+              {% set pct = ((c[4] / c[2] * 100)|int) if c[2] else 0 %}
+              <div class="capacity">
+                <div class="capacity-bar">
+                  <i class="{{ 'warn' if pct >= 85 }}" style="width:{{ pct }}%"></i>
                 </div>
-                <small class="text-muted">{{ c[4] }}/{{ c[2] }}</small>
-              </td>
-              <td>
-                {% if c[4] < c[2] %}
-                <form method="post" action="{{ url_for('enroll', course_id=c[0]) }}">
-                  <button class="btn btn-sm btn-primary">选课</button>
-                </form>
-                {% else %}
-                <span class="badge bg-secondary">已满</span>
-                {% endif %}
-              </td>
-            </tr>
+                <div class="capacity-text">已选 {{ c[4] }} / {{ c[2] }}</div>
+              </div>
+              {% if c[4] < c[2] %}
+              <form method="post" action="{{ url_for('enroll', course_id=c[0]) }}">
+                <button class="btn-line">选课</button>
+              </form>
+              {% else %}
+              <span class="stamp">已满</span>
+              {% endif %}
+            </div>
+          </article>
           {% endfor %}
-          </tbody>
-        </table>
+        </div>
         {% else %}
-        <p class="text-muted p-3">暂无可选课程。</p>
+        <div class="record-empty">没有符合条件的课程。换一个关键词或学期试试。</div>
         {% endif %}
-      </div>
-    </div>
-  </div>
+      </section>
 
-  <div class="col-md-4">
-    <div class="card shadow-sm">
-      <div class="card-header bg-white"><strong>📊 我的状态</strong></div>
-      <div class="card-body">
-        <p>已选: <strong>{{ enrolled|length }}</strong> 门课</p>
-        <p>学号: {{ user[1] }}</p>
-      </div>
     </div>
+
+    <aside>
+      <div class="side-card">
+        <div class="side-title">Student File</div>
+        <div class="side-id">STU-{{ user[1] }}</div>
+        <div class="side-rows">
+          <div><span>在修课程</span><b>{{ enrolled|length }}</b></div>
+          <div><span>可选课程</span><b>{{ open_courses|length }}</b></div>
+          <div><span>身份</span><b>学生</b></div>
+        </div>
+        <div class="side-links">
+          <a href="{{ url_for('ask') }}">进入智能问答 →</a>
+          <a href="{{ url_for('profile') }}">查看个人信息 →</a>
+        </div>
+      </div>
+    </aside>
+
   </div>
-</div>
+</main>
 {% endblock %}

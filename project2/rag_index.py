@@ -11,6 +11,10 @@
 与 app.py 共享 db.py 的单实例, 不重复 open 嵌入式数据库.
 """
 import os
+import re
+import math
+from collections import Counter
+
 import db
 
 # ---- 嵌入 ----
@@ -18,10 +22,23 @@ _ef = None
 
 
 def get_embedder():
+    """默认使用多语言模型 (中文可用); 不可用时回退 pyseekdb 默认英文模型."""
     global _ef
     if _ef is None:
-        import pyseekdb
-        _ef = pyseekdb.get_default_embedding_function()
+        backend = os.getenv("EMBEDDING_BACKEND", "zh").lower()
+        if backend != "minilm":
+            try:
+                from zh_embedder import get_zh_embedder
+                ef = get_zh_embedder()
+                ef._ensure()      # 触发模型下载/加载, 失败则走回退分支
+                _ef = ef
+                print("[rag_index] 嵌入后端: paraphrase-multilingual-MiniLM-L12-v2 (384维)")
+            except Exception as e:
+                print(f"[rag_index] 多语言模型不可用, 回退默认模型: {e}")
+        if _ef is None:
+            import pyseekdb
+            _ef = pyseekdb.get_default_embedding_function()
+            print("[rag_index] 嵌入后端: all-MiniLM-L6-v2 (384维)")
     return _ef
 
 
@@ -36,9 +53,44 @@ def EMBEDDING_DIM():
     return get_embedder().dimension
 
 
+# ---- 分词 (混合检索的词法分支) ----
+# 中文按二元组切分, 英文/数字保留完整词; 只用于关键词召回, 不追求语言学精度.
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
+_ASCII_RE = re.compile(r"[a-z0-9_+#]{2,}")
+_CJK_STOP = set("的了是在和与及或就都也很吗呢啊吧把被对从到为以于其这那有不公会能要我你他她它们")
+_TERM_STOP = {
+    "什么", "怎么", "如何", "为什么", "哪些", "可以", "一个", "以及", "进行",
+    "的是", "我们", "这个", "那个", "请问", "介绍", "一下", "是否", "哪些",
+}
+
+
+def tokenize(text):
+    """把文本切成检索词项: 中文二元组 + 英文数字词."""
+    text = (text or "").lower()
+    out = []
+    for w in _ASCII_RE.findall(text):
+        if w not in _TERM_STOP:
+            out.append(w)
+    for run in _CJK_RE.findall(text):
+        if len(run) == 1:
+            if run not in _CJK_STOP and run not in _TERM_STOP:
+                out.append(run)
+        else:
+            for i in range(len(run) - 1):
+                bg = run[i:i + 2]
+                if bg not in _TERM_STOP:
+                    out.append(bg)
+    return out
+
+
+def tokenize_tf(text):
+    return Counter(tokenize(text))
+
+
 # ---- 切块 ----
-def chunk_text(text, size=300, overlap=50):
-    """按字符切块 (中文友好), 带 overlap. 空文本返回 []."""
+def chunk_text(text, size=100, overlap=20):
+    """按字符切块 (中文友好), 带 overlap. 空文本返回 [].
+    100 字/块是为了匹配多语言模型 128 token 的输入上限, 避免长块被截断."""
     text = (text or "").strip()
     if not text:
         return []
@@ -95,8 +147,50 @@ def _esc(s):
 
 
 # ---- 写入 ----
+_schema_ready = False
+
+
+def ensure_chunk_term_table():
+    """旧库升级: chunk_term 不存在时补建, 避免为了新表清空整个业务库.
+
+    只新建派生索引表, 不动 user / course / material / note / qa_log 等业务数据.
+    """
+    global _schema_ready
+    if _schema_ready:
+        return
+    with db.conn() as c:
+        c.cursor().execute("""
+            CREATE TABLE IF NOT EXISTS chunk_term (
+                chunk_id INT         NOT NULL,
+                term     VARCHAR(50) NOT NULL,
+                tf       INT         NOT NULL DEFAULT 1,
+                PRIMARY KEY (chunk_id, term),
+                FOREIGN KEY (chunk_id) REFERENCES doc_chunk(chunk_id)
+                    ON DELETE CASCADE ON UPDATE CASCADE,
+                INDEX idx_term (term)
+            ) ENGINE=InnoDB
+        """)
+    _schema_ready = True
+
+
+def _delete_terms_of_source(cur, source_type, source_id):
+    """删除某来源所有 chunk 的词项; 返回被删除的 chunk_id 列表.
+    不依赖外键级联, 保证任何环境都不会残留倒排词项."""
+    cur.execute(
+        f"SELECT chunk_id FROM doc_chunk WHERE source_type='{_esc(source_type)}' "
+        f"AND source_id={int(source_id)}"
+    )
+    ids = [int(r[0]) for r in cur.fetchall()]
+    for i in range(0, len(ids), 500):
+        batch = ids[i:i + 500]
+        cur.execute("DELETE FROM chunk_term WHERE chunk_id IN ("
+                    + ",".join(str(x) for x in batch) + ")")
+    return ids
+
+
 def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text):
     """先删旧 chunk, 再切块+嵌入+写入. 返回写入 chunk 数 (0 表示无文本)."""
+    ensure_chunk_term_table()
     chunks = chunk_text(text)
     if not chunks:
         delete_chunks(source_type, source_id)
@@ -106,6 +200,7 @@ def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text)
         cur = c.cursor()
         cur.execute("BEGIN")
         try:
+            _delete_terms_of_source(cur, source_type, source_id)
             cur.execute(
                 f"DELETE FROM doc_chunk WHERE source_type='{_esc(source_type)}' "
                 f"AND source_id={int(source_id)}"
@@ -120,6 +215,18 @@ def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text)
                     f"{int(course_id)}, '{_esc(visibility)}', {i}, "
                     f"'{_esc(ch)}', {v})"
                 )
+                cur.execute("SELECT LAST_INSERT_ID()")
+                chunk_id = int(cur.fetchone()[0])
+                tf = tokenize_tf(ch)
+                vals = [
+                    f"({chunk_id}, '{_esc(term)}', {n})"
+                    for term, n in tf.items() if len(term) <= 50
+                ]
+                if vals:
+                    cur.execute(
+                        "INSERT INTO chunk_term (chunk_id, term, tf) VALUES "
+                        + ",".join(vals)
+                    )
             cur.execute("COMMIT")
         except Exception:
             cur.execute("ROLLBACK")
@@ -128,8 +235,10 @@ def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text)
 
 
 def delete_chunks(source_type, source_id):
+    ensure_chunk_term_table()
     with db.conn() as c:
         cur = c.cursor()
+        _delete_terms_of_source(cur, source_type, source_id)
         cur.execute(
             f"DELETE FROM doc_chunk WHERE source_type='{_esc(source_type)}' "
             f"AND source_id={int(source_id)}"
@@ -230,13 +339,19 @@ def _alive_where():
     )
 
 
-def retrieve(user, question, top_k=3):
-    """权限过滤 + 来源存活校验 + 向量排序 同一条 SQL 下推.
+VECTOR_CANDIDATES = 30
+LEXICAL_CANDIDATES = 30
+RRF_K = 60
+BM25_K1 = 1.5
+BM25_B = 0.75
+# 门控阈值: BM25 归一化得分低于该值时, 认为查询词在语料中覆盖不足, 改用向量召回.
+# 0.25 由 eval_set.json 的 40 条评测问题实验确定, 可用环境变量覆盖.
+HYBRID_MIN_LEXICAL_CONFIDENCE = float(
+    os.getenv("HYBRID_MIN_LEXICAL_CONFIDENCE", "0.25"))
 
-    返回列 (下标固定, P5 依赖):
-      0 source_type, 1 source_id, 2 chunk_index, 3 content,
-      4 owner_id, 5 course_id, 6 visibility, 7 chunk_id, 8 distance
-    """
+
+def _vector_candidates(user, question, limit):
+    """向量召回: 权限过滤 + 来源存活 + L2 排序, 全部下推到一条 SQL."""
     vec = embed([question])[0]
     v = _vec_literal(vec)
     where = f"({_perm_where(user)}) AND {_alive_where()}"
@@ -244,12 +359,213 @@ def retrieve(user, question, top_k=3):
         f"SELECT source_type, source_id, chunk_index, content, owner_id, "
         f"course_id, visibility, chunk_id, L2_DISTANCE(embedding, {v}) "
         f"FROM doc_chunk WHERE {where} "
-        f"ORDER BY L2_DISTANCE(embedding, {v}) LIMIT {int(top_k)}"
+        f"ORDER BY L2_DISTANCE(embedding, {v}) LIMIT {int(limit)}"
     )
     with db.conn() as c:
         cur = c.cursor()
         cur.execute(sql)
         return cur.fetchall()
+
+
+def _lexical_search(user, question, top_k, return_conf=False):
+    """关键词召回: 倒排表 chunk_term + BM25 打分.
+
+    权限过滤仍写在 SQL 的 WHERE 中, 不把无权数据取回内存再过滤.
+    返回 10 列: 前 8 列与向量检索一致, 第 9 列为得分, 第 10 列为向量距离 (此处为 None).
+    return_conf=True 时额外返回归一化置信度: Top1 得分 / 查询词理论最高得分.
+    """
+    terms = list(dict.fromkeys(tokenize(question)))[:24]
+    if not terms:
+        return ([], 0.0) if return_conf else []
+    in_list = ",".join(f"'{_esc(t)}'" for t in terms)
+    where = f"({_perm_where(user)}) AND {_alive_where()}"
+    sql = (
+        f"SELECT doc_chunk.source_type, doc_chunk.source_id, doc_chunk.chunk_index, "
+        f"doc_chunk.content, doc_chunk.owner_id, doc_chunk.course_id, "
+        f"doc_chunk.visibility, doc_chunk.chunk_id, ct.term, ct.tf "
+        f"FROM chunk_term ct "
+        f"JOIN doc_chunk ON ct.chunk_id = doc_chunk.chunk_id "
+        f"WHERE ct.term IN ({in_list}) AND {where} LIMIT 2000"
+    )
+
+    with db.conn() as c:
+        cur = c.cursor()
+        cur.execute(sql)
+        rows = cur.fetchall()
+        if not rows:
+            return ([], 0.0) if return_conf else []
+
+        # 文档频率 df 与语料统计 N / 平均长度, 供 BM25 使用
+        cur.execute(
+            f"SELECT term, COUNT(*) FROM chunk_term "
+            f"WHERE term IN ({in_list}) GROUP BY term"
+        )
+        df = {r[0]: int(r[1]) for r in cur.fetchall()}
+        cur.execute("SELECT COUNT(*), AVG(LENGTH(content)) FROM doc_chunk")
+        stat = cur.fetchone()
+        n_docs = int(stat[0]) if stat and stat[0] else 0
+        avgdl = float(stat[1]) if stat and stat[1] else 1.0
+
+    if n_docs <= 0:
+        return ([], 0.0) if return_conf else []
+
+    # 按 chunk 聚合词频
+    docs = {}
+    for r in rows:
+        cid = int(r[7])
+        d = docs.setdefault(cid, {"row": tuple(r[:8]), "tf": {}})
+        d["tf"][r[8]] = int(r[9])
+
+    scored = []
+    for cid, d in docs.items():
+        dl = len((d["row"][3] or "").encode("utf-8"))
+        score = 0.0
+        for term, tf in d["tf"].items():
+            n = df.get(term, 1)
+            idf = math.log(1 + (n_docs - n + 0.5) / (n + 0.5))
+            score += idf * (tf * (BM25_K1 + 1)) / (
+                tf + BM25_K1 * (1 - BM25_B + BM25_B * dl / avgdl))
+        scored.append((d["row"], score))
+
+    scored.sort(key=lambda x: -x[1])
+    result = [row + (round(score, 4), None) for row, score in scored[:int(top_k)]]
+    if not return_conf:
+        return result
+
+    # 置信度: Top1 实际得分 / 查询词全部命满时的理论最高分.
+    # 查询里的词大多不在语料中时, 该值会很低, 说明关键词分支不可信.
+    max_possible = sum(
+        math.log(1 + (n_docs - df[t] + 0.5) / (df[t] + 0.5)) * (BM25_K1 + 1)
+        for t in terms if df.get(t, 0) > 0
+    )
+    conf = float(scored[0][1]) / max_possible if max_possible > 0 else 0.0
+    return result, round(conf, 4)
+
+
+def _vector_rows(user, question, limit):
+    """向量召回并统一成 10 列格式 (得分 = 1/(1+距离), 第 10 列为原始距离)."""
+    rows = _vector_candidates(user, question, limit)
+    return [tuple(r[:8]) + (round(1.0 / (1.0 + float(r[8])), 4), float(r[8]))
+            for r in rows]
+
+
+def _rrf_fuse(v_rows, l_rows, top_k, wv=1.0, wl=1.0):
+    """朴素 RRF 融合, 保留用于和门控策略做对照实验."""
+    fused = {}
+    meta = {}
+    for rank, r in enumerate(v_rows, 1):
+        key = (r[0], r[1], r[2])
+        fused[key] = fused.get(key, 0.0) + wv / (RRF_K + rank)
+        meta[key] = {"row": tuple(r[:8]), "dist": r[9]}
+    for rank, r in enumerate(l_rows, 1):
+        key = (r[0], r[1], r[2])
+        fused[key] = fused.get(key, 0.0) + wl / (RRF_K + rank)
+        meta.setdefault(key, {"row": tuple(r[:8]), "dist": None})
+    ordered = sorted(
+        fused.items(),
+        key=lambda kv: (-kv[1],
+                        meta[kv[0]]["dist"] if meta[kv[0]]["dist"] is not None else 1e9),
+    )
+    return [meta[k]["row"] + (round(s, 4), meta[k]["dist"])
+            for k, s in ordered[:int(top_k)]]
+
+
+def retrieve(user, question, top_k=3, mode="hybrid"):
+    """检索入口.
+
+    mode:
+      vector  — 纯向量召回 (baseline)
+      bm25    — 纯关键词召回 (baseline)
+      rrf     — 向量 + 关键词等权 RRF (对照, 不做门控)
+      hybrid  — 门控混合 (默认):
+                  BM25 置信度 >= 阈值 → 关键词结果 (术语/缩写更准)
+                  置信度低          → 向量结果 (改写问法的语义兜底)
+
+    返回列 (下标固定):
+      0 source_type, 1 source_id, 2 chunk_index, 3 content,
+      4 owner_id, 5 course_id, 6 visibility, 7 chunk_id,
+      8 score (向量模式为 1/(1+距离), 其余为模型得分), 9 向量距离 (关键词独有为 None)
+    """
+    if mode == "vector":
+        return _vector_rows(user, question, top_k)
+
+    if mode == "bm25":
+        return _lexical_search(user, question, top_k)
+
+    if mode == "rrf":
+        v_rows = _vector_rows(user, question, max(VECTOR_CANDIDATES, top_k))
+        l_rows = _lexical_search(user, question, max(LEXICAL_CANDIDATES, top_k))
+        return _rrf_fuse(v_rows, l_rows, top_k)
+
+    # hybrid: 先看关键词置信度, 再决定走哪一路 (置信度高时不做向量计算)
+    l_rows, conf = _lexical_search(
+        user, question, max(LEXICAL_CANDIDATES, top_k), return_conf=True)
+    if not l_rows:
+        return _vector_rows(user, question, top_k)
+    if conf >= HYBRID_MIN_LEXICAL_CONFIDENCE:
+        return l_rows[:int(top_k)]
+    return _vector_rows(user, question, top_k)
+
+
+def retrieve_with_meta(user, question, top_k=3, mode="hybrid"):
+    """检索并返回可解释信息: 实际生效的分支、关键词置信度与阈值.
+
+    返回 (rows, meta); rows 列定义与 retrieve() 一致.
+    meta = {mode, branch, confidence, threshold, reason}
+    """
+    if mode == "vector":
+        return _vector_rows(user, question, top_k), {
+            "mode": "vector", "branch": "vector", "confidence": None,
+            "threshold": None, "reason": "纯向量语义检索"}
+
+    if mode == "bm25":
+        rows, conf = _lexical_search(user, question, top_k, return_conf=True)
+        return rows, {
+            "mode": "bm25", "branch": "lexical", "confidence": conf,
+            "threshold": None, "reason": "纯关键词 BM25 检索"}
+
+    if mode == "rrf":
+        v_rows = _vector_rows(user, question, max(VECTOR_CANDIDATES, top_k))
+        l_rows = _lexical_search(user, question, max(LEXICAL_CANDIDATES, top_k))
+        return _rrf_fuse(v_rows, l_rows, top_k), {
+            "mode": "rrf", "branch": "fused", "confidence": None,
+            "threshold": None, "reason": "向量与关键词等权 RRF 融合"}
+
+    # hybrid: 门控策略, 记录置信度与最终走向, 供页面解释
+    l_rows, conf = _lexical_search(
+        user, question, max(LEXICAL_CANDIDATES, top_k), return_conf=True)
+    threshold = HYBRID_MIN_LEXICAL_CONFIDENCE
+    if not l_rows:
+        return _vector_rows(user, question, top_k), {
+            "mode": "hybrid", "branch": "vector", "confidence": 0.0,
+            "threshold": threshold, "reason": "关键词无命中，转语义召回"}
+    if conf >= threshold:
+        return l_rows[:int(top_k)], {
+            "mode": "hybrid", "branch": "lexical", "confidence": conf,
+            "threshold": threshold, "reason": "关键词置信度达到阈值，优先精确匹配"}
+    return _vector_rows(user, question, top_k), {
+        "mode": "hybrid", "branch": "vector", "confidence": conf,
+        "threshold": threshold, "reason": "关键词置信度不足，语义向量兜底"}
+
+
+def get_chunk_context(user, chunk_id):
+    """取单个片段及同来源的全部片段; 无权限或已失效时返回 None."""
+    where = f"({_perm_where(user)}) AND {_alive_where()}"
+    with db.conn() as c:
+        cur = c.cursor()
+        cur.execute(
+            f"SELECT source_type, source_id, chunk_index, content, owner_id, "
+            f"course_id, visibility FROM doc_chunk "
+            f"WHERE chunk_id={int(chunk_id)} AND {where}")
+        row = cur.fetchone()
+        if row is None:
+            return None
+        cur.execute(
+            f"SELECT chunk_index, content FROM doc_chunk "
+            f"WHERE source_type='{row[0]}' AND source_id={int(row[1])} "
+            f"ORDER BY chunk_index")
+        siblings = cur.fetchall()
+    return {"row": row, "siblings": siblings}
 
 
 def get_source_title(source_type, source_id):

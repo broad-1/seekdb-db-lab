@@ -13,6 +13,7 @@ erDiagram
     user ||--o{ note : "student_id 撰写"
     material ||--o{ doc_chunk : "source_type=material"
     note     ||--o{ doc_chunk : "source_type=note"
+    doc_chunk||--o{ chunk_term : "倒排词项 (级联删除)"
     user     ||--o{ qa_log : "asker_id 提问"
     qa_log   ||--o{ qa_citation : "被引用"
     doc_chunk||--o{ qa_citation : "引用出处 (chunk_id 软关联, 可空)"
@@ -98,6 +99,13 @@ erDiagram
         datetime created_at
     }
 
+    chunk_term {
+        int    chunk_id        PK FK→doc_chunk NOT NULL
+        varchar term           PK NOT NULL
+        int    tf              NOT NULL
+        index  idx_term        INDEX(term)
+    }
+
     qa_citation {
         int     qa_id           PK FK→qa_log
         varchar source_type     PK NOT NULL CHECK(material|note)
@@ -135,6 +143,7 @@ erDiagram
 - note.note_id → student_id, course_id, title, content （BCNF）
 - doc_chunk.chunk_id → source_type, source_id, owner_id, course_id, visibility, chunk_index, content, embedding
   同时 (source_type, source_id, chunk_index) → chunk_id （BCNF）
+- chunk_term(chunk_id, term) → tf （BCNF, 复合主键；随 doc_chunk 级联删除）
 - qa_log.qa_id → asker_id, question, answer （BCNF）
 
 **结论：所有表均满足 BCNF**，无主属性传递依赖、无部分依赖。
@@ -150,4 +159,5 @@ erDiagram
 | idx_note_student_course | note(student_id, course_id) | 学生按课程查笔记 |
 | idx_chunk_course_owner | doc_chunk(course_id, owner_id, visibility) | **RAG 权限过滤核心索引**，三元组定位可检索集合 |
 | idx_chunk_source       | doc_chunk(source_type, source_id) | 资料/笔记变更时，定位待失效 chunk |
+| idx_term               | chunk_term(term) | 混合检索的关键词分支：按词项定位候选 chunk |
 

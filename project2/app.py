@@ -24,6 +24,7 @@ import db as seekdb_db
 import seekdb
 import rag_index  # P4: 检索管道, 与 app 共用 db 实例
 import llm         # P5: DeepSeek 客户端 (无 Key 自动降级)
+import analytics   # 学情分析: qa_log / qa_citation 聚合
 
 DB_DIR = seekdb_db.DB_DIR
 DB_NAME = seekdb_db.DB_NAME
@@ -169,7 +170,12 @@ def login():
             if not nxt.startswith("/") or nxt.startswith("//"):
                 nxt = url_for("home")
             return redirect(nxt)
-    return render_template("login.html")
+    stats = query(
+        "SELECT (SELECT COUNT(*) FROM course WHERE status='active'), "
+        "(SELECT COUNT(*) FROM material WHERE status='active')",
+        fetch="one",
+    ) or (0, 0)
+    return render_template("login.html", archive_stats=stats)
 
 
 @app.route("/logout")
@@ -694,6 +700,61 @@ def note_delete(note_id):
 
 # ---- P5: RAG 智能问答 ----
 ASK_TOP_K = 4
+MODE_LABELS = {
+    "hybrid": "门控混合（关键词置信度路由 + 语义兜底）",
+    "vector": "纯向量检索（多语言模型）",
+    "bm25": "纯关键词检索（BM25）",
+    "rrf": "朴素 RRF 融合（对照）",
+}
+
+
+def _rag_scope_stats(u):
+    """权限审计: 当前用户在 SQL 层可检索的范围, 以及被排除的数据量."""
+    uid, role = u[0], u[2]
+    if role == "student":
+        enrolled = ("SELECT course_id FROM enrollment "
+                    "WHERE student_id=%s AND status='active'")
+        mats = query(
+            "SELECT COUNT(*) FROM material WHERE status='active' "
+            "AND visibility='course' AND course_id IN (" + enrolled + ")",
+            (uid,), fetch="one")[0]
+        notes = query("SELECT COUNT(*) FROM note WHERE student_id=%s",
+                      (uid,), fetch="one")[0]
+        chunks = query(
+            "SELECT COUNT(*) FROM doc_chunk WHERE "
+            "(course_id IN (" + enrolled + ") AND visibility='course') "
+            "OR (owner_id=%s AND visibility='private')",
+            (uid, uid), fetch="one")[0]
+        ex_notes = query(
+            "SELECT COUNT(*) FROM note WHERE student_id<>%s "
+            "AND course_id IN (" + enrolled + ")",
+            (uid, uid), fetch="one")[0]
+        ex_chunks = query(
+            "SELECT COUNT(*) FROM doc_chunk WHERE source_type='note' "
+            "AND owner_id<>%s AND course_id IN (" + enrolled + ")",
+            (uid, uid), fetch="one")[0]
+        desc = "已选课程的教师公开资料 ∪ 我的个人笔记"
+    else:
+        mine = "SELECT course_id FROM course WHERE teacher_id=%s"
+        mats = query(
+            "SELECT COUNT(*) FROM material WHERE status='active' "
+            "AND visibility='course' AND course_id IN (" + mine + ")",
+            (uid,), fetch="one")[0]
+        notes = query(
+            "SELECT COUNT(*) FROM note WHERE course_id IN (" + mine + ")",
+            (uid,), fetch="one")[0]
+        chunks = query(
+            "SELECT COUNT(*) FROM doc_chunk WHERE visibility='course' "
+            "AND course_id IN (" + mine + ")",
+            (uid,), fetch="one")[0]
+        ex_notes = notes
+        ex_chunks = query(
+            "SELECT COUNT(*) FROM doc_chunk WHERE source_type='note' "
+            "AND course_id IN (" + mine + ")",
+            (uid,), fetch="one")[0]
+        desc = "我负责课程的教师公开资料（学生私有笔记不可检索）"
+    return {"materials": mats, "notes": notes, "chunks": chunks,
+            "ex_notes": ex_notes, "ex_chunks": ex_chunks, "desc": desc}
 
 
 @app.route("/ask", methods=["GET", "POST"])
@@ -701,16 +762,21 @@ ASK_TOP_K = 4
 def ask():
     """RAG 问答: 检索(权限下推) → LLM → 落 qa_log + qa_citation → 展示引用."""
     u = current_user()
+    scope = _rag_scope_stats(u)
     question = ""
     result = None
+    mode = request.form.get("mode", "hybrid")
+    if mode not in MODE_LABELS:
+        mode = "hybrid"
 
     if request.method == "POST":
         question = request.form.get("question", "").strip()
         if not question:
             flash("请输入问题", "warning")
         else:
-            # 1) 检索: 权限过滤与向量排序在同一条 SQL 内完成
-            hits = rag_index.retrieve(u, question, top_k=ASK_TOP_K)
+            # 1) 检索: 权限过滤与排序在同一条 SQL 内完成, 并记录检索解释
+            hits, retrieval = rag_index.retrieve_with_meta(
+                u, question, top_k=ASK_TOP_K, mode=mode)
 
             # 2) 组装上下文 (附来源标题 / 课程名)
             contexts = []
@@ -730,6 +796,8 @@ def ask():
                     "title": title,
                     "content": content,
                     "visibility": vis,
+                    "score": h[8] if len(h) > 8 else None,
+                    "distance": h[9] if len(h) > 9 else None,
                 })
 
             # 3) 调 LLM (无 Key 自动降级为检索摘要)
@@ -763,6 +831,9 @@ def ask():
                 "answer": answer_text,
                 "used_llm": used_llm,
                 "contexts": contexts,
+                "mode": mode,
+                "mode_label": MODE_LABELS[mode],
+                "retrieval": retrieval,
             }
 
     history = query("""
@@ -773,8 +844,44 @@ def ask():
         ORDER BY q.qa_id DESC LIMIT 10
     """, (u[0],))
     return render_template("ask.html", user=u, question=question,
-                           result=result, history=history,
+                           result=result, history=history, scope=scope,
+                           mode=mode, mode_labels=MODE_LABELS,
                            llm_ready=llm.is_available())
+
+
+@app.route("/evidence/<int:chunk_id>")
+@login_required
+def evidence(chunk_id):
+    """引用溯源页: 展示片段原文及同来源邻接片段, 权限内才可访问."""
+    u = current_user()
+    ctx = rag_index.get_chunk_context(u, chunk_id)
+    if ctx is None:
+        abort(404)
+    st, sid, ci = ctx["row"][0], ctx["row"][1], ctx["row"][2]
+    title = rag_index.get_source_title(st, sid)
+    cname = query("SELECT name FROM course WHERE course_id=%s",
+                  (ctx["row"][5],), fetch="one")
+    src = None
+    if st == "material":
+        src = query("SELECT material_id, file_path FROM material WHERE material_id=%s",
+                    (sid,), fetch="one")
+    else:
+        src = query("SELECT note_id, course_id FROM note WHERE note_id=%s",
+                    (sid,), fetch="one")
+    return render_template("evidence.html", user=u, ctx=ctx, title=title,
+                           course=cname[0] if cname else "",
+                           chunk_index=ci, source_type=st,
+                           source_id=sid, src=src)
+
+
+# ---- 学情分析 (教师端, 由 qa_log + qa_citation 实时聚合) ----
+@app.route("/analytics")
+@login_required
+@role_required("teacher")
+def teacher_analytics():
+    u = current_user()
+    data = analytics.teacher_dashboard(u[0])
+    return render_template("analytics.html", user=u, d=data)
 
 
 # ---- 个人信息 ----

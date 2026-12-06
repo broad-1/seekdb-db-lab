@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}学情分析 - 智能课程管理系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div>
+    <h4 class="mb-1">📊 学情分析</h4>
+    <div class="text-muted small">数据来源：qa_log / qa_citation 实时聚合，反映学生真实提问与资料使用情况</div>
+  </div>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('home') }}">返回课程列表</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-muted small">课程 / 学生</div>
+      <div class="fs-3 fw-bold">{{ d.totals.courses }} <span class="fs-6 text-muted">/ {{ d.totals.students }}</span></div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-muted small">累计提问</div>
+      <div class="fs-3 fw-bold">{{ d.totals.questions }}</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-muted small">教学资料</div>
+      <div class="fs-3 fw-bold">{{ d.totals.materials }}</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-muted small">零引用资料</div>
+      <div class="fs-3 fw-bold {{ 'text-danger' if d.totals.zero_materials else 'text-success' }}">
+        {{ d.totals.zero_materials }}
+      </div>
+    </div></div>
+  </div>
+</div>
+
+{% if not d.has_data %}
+<div class="alert alert-info">
+  暂无问答数据。先到 <a href="{{ url_for('ask') }}">智能问答</a> 页面提几个问题，本页会自动汇总高频问题与资料引用情况。
+</div>
+{% endif %}
+
+{% if d.focus_courses %}
+<div class="card border-warning shadow-sm mb-4">
+  <div class="card-header bg-white"><strong>🎯 优先改进</strong>
+    <span class="text-muted small ms-2">提问多但资料覆盖低的课程</span>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      {% for c in d.focus_courses %}
+      <div class="col-md-4">
+        <div class="border rounded p-3 h-100">
+          <div class="fw-bold">{{ c.name }}</div>
+          <div class="small text-muted mb-2">提问 {{ c.questions }} 次 · 资料覆盖 {{ c.coverage }}%</div>
+          <div class="progress" style="height:8px">
+            <div class="progress-bar bg-warning" style="width: {{ c.coverage }}%"></div>
+          </div>
+          <div class="small text-muted mt-2">建议补充被高频提问但尚未覆盖的章节资料。</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white"><strong>📚 课程知识库覆盖</strong></div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>课程</th><th>学期</th><th>选课</th><th>资料</th>
+            <th>提问</th><th>提问学生</th><th>被引用资料</th><th style="min-width:160px">覆盖率</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for c in d.courses %}
+          <tr>
+            <td><a href="{{ url_for('course_detail', course_id=c.id) }}">{{ c.name }}</a></td>
+            <td class="text-muted small">{{ c.semester }}</td>
+            <td>{{ c.enrolled }} / {{ c.capacity }}</td>
+            <td>{{ c.materials }}</td>
+            <td>{{ c.questions }}</td>
+            <td>{{ c.askers }}</td>
+            <td>{{ c.covered }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <div class="progress flex-grow-1" style="height:8px">
+                  <div class="progress-bar bg-{{ 'success' if c.coverage >= 60 else ('warning' if c.coverage >= 30 else 'danger') }}"
+                       style="width: {{ c.coverage }}%"></div>
+                </div>
+                <span class="small text-muted">{{ c.coverage }}%</span>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        {% if not d.courses %}
+          <tr><td colspan="8" class="text-muted p-3">还没有课程。</td></tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card-footer bg-white text-muted small">
+    覆盖率 = 被学生问答引用过的资料数 / 该课程有效资料数。长期为 0 的资料说明没有被检索命中。
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-white"><strong>🔥 高频问题 Top10</strong></div>
+      <div class="card-body p-0">
+        {% if d.top_questions %}
+        <ul class="list-group list-group-flush">
+          {% for q in d.top_questions %}
+          <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+            <span>{{ q.question }}</span>
+            <span class="badge bg-primary rounded-pill">{{ q.count }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted p-3 mb-0">暂无提问记录。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-white"><strong>📈 资料引用排行</strong></div>
+      <div class="card-body p-0">
+        {% if d.top_materials %}
+        <ul class="list-group list-group-flush">
+          {% for m in d.top_materials %}
+          <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+            <span>
+              {{ m.title }}
+              <span class="badge bg-light text-dark border ms-1">{{ m.course }}</span>
+            </span>
+            <span class="text-muted small">被引用 {{ m.cited }} 次</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted p-3 mb-0">还没有资料被问答引用。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-warning shadow-sm">
+  <div class="card-header bg-white"><strong>⚠️ 零引用资料预警</strong>
+    <span class="text-muted small ms-2">这些资料从未被任何问答命中，建议检查标题/简介的表述或补充内容</span>
+  </div>
+  <div class="card-body">
+    {% if d.zero_materials %}
+    <div class="row g-2">
+      {% for m in d.zero_materials %}
+      <div class="col-md-6">
+        <div class="border rounded p-2 d-flex justify-content-between align-items-center">
+          <span>{{ m.title }} <span class="badge bg-light text-dark border">{{ m.course }}</span></span>
+          <span class="badge bg-warning text-dark">0 次</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="text-muted small mt-3">
+      处理建议：确认资料正文已成功抽取并建立索引；若学生常用不同术语提问，可在标题或简介中补充同义表述后重新建索引。
+    </div>
+    {% else %}
+    <p class="text-success mb-0">所有有效资料都至少被引用过一次。</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="text-muted small mt-4">
+  说明：本页所有数字均由 SQL 实时聚合得出，不维护额外统计表；问答日志既是溯源依据，也是学情分析的数据源。
+</div>
+{% endblock %}

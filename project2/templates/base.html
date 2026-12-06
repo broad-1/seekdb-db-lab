@@ -4,9 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}智能课程管理系统{% endblock %}</title>
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 <style>
-  body { background:#f5f7fa; }
+  body { background: var(--paper); }
   .navbar-brand { font-weight:700; }
   .flash-success, .flash-info { color:#155724; background:#d4edda; border-color:#c3e6cb; }
   .flash-warning { color:#856404; background:#fff3cd; border-color:#ffeeba; }
@@ -14,11 +15,41 @@
   table td, table th { vertical-align: middle; }
 </style>
 </head>
-<body>
+<body class="{% block body_class %}app-page{% endblock %}">
+
+{% block nav %}
+<header class="site-head">
+  <div class="site-head-inner">
+    <a class="site-brand" href="{{ url_for('home') }}">
+      <span class="site-mark">S</span>
+      <span class="site-brand-text">
+        <b>SeekDB</b>
+        <i>智能课程管理</i>
+      </span>
+    </a>
+    <nav class="site-nav">
+      <a href="{{ url_for('home') }}" class="{{ 'active' if request.endpoint == 'home' }}">课程目录</a>
+      <a href="{{ url_for('ask') }}" class="{{ 'active' if request.endpoint == 'ask' }}">智能问答</a>
+      {% if session.get('role') == 'teacher' %}
+      <a href="{{ url_for('teacher_analytics') }}" class="{{ 'active' if request.endpoint == 'teacher_analytics' }}">学情分析</a>
+      {% endif %}
+      <a href="{{ url_for('profile') }}" class="{{ 'active' if request.endpoint == 'profile' }}">个人中心</a>
+    </nav>
+    <div class="site-user">
+      {% if session.get('user_id') %}
+      <span class="site-user-name">
+        {{ session.real_name }}<i>{{ {'teacher':'教师','student':'学生'}[session.role] }}</i>
+      </span>
+      <a class="site-logout" href="{{ url_for('logout') }}">退出</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% endblock %}
 
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
-  <div class="container mt-3">
+  <div class="flash-wrap">
     {% for cat, msg in messages %}
       <div class="alert alert-{{ cat if cat in ['success','danger','warning','info'] else 'secondary' }} flash-{{ cat }} alert-dismissible fade show" role="alert">
         {{ msg }}
@@ -29,27 +60,13 @@
   {% endif %}
 {% endwith %}
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
-  <div class="container">
-    <a class="navbar-brand" href="{{ url_for('home') }}">📚 SeekDB 课程系统</a>
-    <div class="ms-auto d-flex gap-3 align-items-center">
-      {% if session.get('user_id') %}
-        <a href="{{ url_for('profile') }}" class="btn btn-sm btn-light fw-bold">👤 个人中心</a>
-        <a href="{{ url_for('ask') }}" class="btn btn-sm btn-light fw-bold">🤖 智能问答</a>
-        <span class="text-white">
-          {{ session.real_name }} ({{ {'teacher':'教师','student':'学生'}[session.role] }})
-        </span>
-        <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-light">退出</a>
-      {% endif %}
-    </div>
-  </div>
-</nav>
-
+{% block main %}
 <main class="container py-4">
 {% block content %}{% endblock %}
 </main>
+{% endblock %}
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

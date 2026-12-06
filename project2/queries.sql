@@ -170,3 +170,57 @@ WHERE visibility = 'course'
   AND course_id IN (SELECT course_id FROM course WHERE teacher_id = 1)
 ORDER BY dist ASC
 LIMIT 5;
+
+-- ------------------------------------------------------------
+-- 八、混合检索与学情分析
+-- ------------------------------------------------------------
+
+-- 20. 关键词分支: 倒排表按词项取候选 chunk（权限条件同样下推）
+SELECT dc.source_type, dc.source_id, dc.chunk_index, ct.term, ct.tf
+FROM chunk_term ct
+JOIN doc_chunk dc ON ct.chunk_id = dc.chunk_id
+WHERE ct.term IN ('索引', '失效', 'b+')
+  AND dc.visibility = 'course'
+  AND dc.course_id IN (SELECT course_id FROM enrollment
+                       WHERE student_id = 3 AND status = 'active')
+LIMIT 50;
+
+-- 21. 教师课程高频问题 Top10（问题 → 引用 → 资料 → 课程 回溯）
+SELECT q.question, COUNT(DISTINCT q.qa_id) AS asks
+FROM qa_citation qc
+JOIN qa_log q     ON q.qa_id = qc.qa_id
+JOIN material m   ON qc.source_type = 'material' AND qc.source_id = m.material_id
+JOIN course co    ON co.course_id = m.course_id
+WHERE co.teacher_id = 1
+GROUP BY q.question
+ORDER BY asks DESC, MAX(q.qa_id) DESC
+LIMIT 10;
+
+-- 22. 零引用资料预警（从未被任何问答命中的有效资料）
+SELECT m.material_id, co.name AS course, m.title
+FROM material m
+JOIN course co ON co.course_id = m.course_id
+LEFT JOIN qa_citation qc
+       ON qc.source_type = 'material' AND qc.source_id = m.material_id
+WHERE co.teacher_id = 1 AND m.status = 'active'
+GROUP BY m.material_id, co.name, m.title
+HAVING COUNT(qc.qa_id) = 0
+ORDER BY m.material_id;
+
+-- 23. 课程资料覆盖率（被引用资料数 / 有效资料数）
+SELECT co.course_id, co.name,
+       COUNT(DISTINCT m.material_id) AS total_materials,
+       COUNT(DISTINCT CASE WHEN qc.qa_id IS NOT NULL THEN m.material_id END) AS covered
+FROM course co
+LEFT JOIN material m   ON m.course_id = co.course_id AND m.status = 'active'
+LEFT JOIN qa_citation qc ON qc.source_type = 'material' AND qc.source_id = m.material_id
+WHERE co.teacher_id = 1
+GROUP BY co.course_id, co.name
+ORDER BY co.course_id;
+
+-- 24. 倒排表词项文档频率（BM25 的 df 来源）
+SELECT term, COUNT(*) AS df
+FROM chunk_term
+GROUP BY term
+ORDER BY df DESC
+LIMIT 10;

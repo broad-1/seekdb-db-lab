@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}引用原文 · {{ title }}{% endblock %}
+
+{% block main %}
+<main class="shelf evidence-shelf">
+
+  <div class="shelf-head">
+    <div>
+      <div class="shelf-eyebrow">Evidence · 引用原文</div>
+      <h1 class="shelf-title">《{{ title }}》</h1>
+      <p class="shelf-sub">
+        {{ course }} · {{ '课程公开资料' if ctx.row[6] == 'course' else '私有笔记' }} · 当前片段 #{{ chunk_index }}
+      </p>
+    </div>
+    <span class="stamp done">权限内可见</span>
+  </div>
+
+  <div class="evidence-links">
+    {% if source_type == 'material' %}
+    <a class="btn-line" href="{{ url_for('material_download', material_id=source_id) }}">下载原文件</a>
+    {% else %}
+    <a class="btn-line" href="{{ url_for('course_detail', course_id=ctx.row[5]) }}#note-{{ source_id }}">回到课程笔记</a>
+    {% endif %}
+    <a class="btn-line seal" href="{{ url_for('ask') }}">返回问答</a>
+  </div>
+
+  <div class="evidence-body">
+    {% for s in ctx.siblings %}
+    <article class="ev-chunk {{ 'active' if s[0] == chunk_index }}">
+      <div class="ev-no">片段 #{{ s[0] }}{% if s[0] == chunk_index %} · 本次引用{% endif %}</div>
+      <pre class="ev-content">{{ s[1] }}</pre>
+    </article>
+    {% endfor %}
+  </div>
+
+</main>
+{% endblock %}

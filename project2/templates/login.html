@@ -1,32 +1,85 @@
 {% extends "base.html" %}
-{% block title %}登录 - 智能课程管理系统{% endblock %}
+{% block title %}登录 · 智能课程管理与学习知识库系统{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block nav %}{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-5 col-lg-4">
-    <div class="card shadow">
-      <div class="card-body p-4">
-        <h3 class="card-title text-center mb-4">🔐 登录</h3>
-        <form method="post">
-          <div class="mb-3">
-            <label class="form-label">用户名</label>
-            <input type="text" name="username" class="form-control" required autofocus>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">密码</label>
-            <input type="password" name="password" class="form-control" required>
-          </div>
-          <button type="submit" class="btn btn-primary w-100">登录</button>
-        </form>
-        <hr>
-        <div class="text-muted small">
-          <strong>测试账号 (密码统一为 abc123):</strong>
-          <br>教师: liubo / dianachen
-          <br>学生: alice / charlie / david / emily / frank
-          <br><em>密码经 werkzeug hash 校验, 输入错误会被拒绝</em>
+{% block main %}
+<div class="auth-shell">
+
+  <aside class="auth-cover">
+    <div class="cover-top">
+      <span class="brand">SeekDB · 智能课程管理系统</span>
+      <span>题目二 · DB—2026</span>
+    </div>
+
+    <div class="cover-main">
+      <div class="cover-kicker">题目二 · 智能课程管理与学习知识库系统</div>
+      <div class="cover-rule"></div>
+      <div class="cover-headline">
+        <span class="vertical-label">课程知识</span>
+        <div>
+          <h1 class="cover-title">智能课程<br>知识库</h1>
+          <div class="cover-en">Intelligent Course Management &amp; Knowledge Base</div>
         </div>
       </div>
+      <p class="cover-desc">
+        面向课程教学的学习知识库：教师开课、上传资料，学生选课、记录笔记。
+        系统用向量与关键词混合检索回答问题，并把每一句回答回溯到原始资料片段。
+      </p>
     </div>
-  </div>
+
+    <div class="cover-meta">
+      <div><span>规模</span><b>{{ archive_stats[0] }} 门课程 · {{ archive_stats[1] }} 份资料</b></div>
+      <div><span>检索</span><b>向量 + 关键词</b></div>
+      <div><span>状态</span><b class="ok">运行中</b></div>
+    </div>
+
+    <div class="archive-seal">题目二<br>智能课程库</div>
+  </aside>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <span class="corner tl"></span>
+      <span class="corner tr"></span>
+      <span class="corner bl"></span>
+      <span class="corner br"></span>
+
+      <div class="eyebrow">Account Sign-in</div>
+      <h2>账号登录</h2>
+      <p class="auth-sub">教师 / 学生统一入口，使用课程账号登录系统。</p>
+
+      <form method="post" autocomplete="on">
+        <label class="field">
+          <span>用户名</span>
+          <input type="text" name="username" required autofocus
+                 placeholder="例如 liubo">
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input type="password" name="password" required
+                 placeholder="输入登录密码">
+        </label>
+        <button type="submit" class="auth-submit">
+          登录系统
+          <span class="arrow">→</span>
+        </button>
+      </form>
+
+      <div class="demo-box">
+        <div class="demo-title">演示账号 · 密码均为 abc123</div>
+        <p>
+          <b>教师</b>　liubo · dianachen · wangfang<br>
+          <b>教师</b>　zhaolei · sunyu · linhui<br>
+          <b>学生</b>　alice · david · charlie 等 25 人
+        </p>
+      </div>
+
+      <div class="auth-foot">
+        <span class="online">本地运行 · 数据不出设备</span>
+        <span>v2.0 / 2026</span>
+      </div>
+    </div>
+  </section>
+
 </div>
 {% endblock %}

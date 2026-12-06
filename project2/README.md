@@ -7,9 +7,10 @@
 
 | 角色 | 实现 |
 |---|---|
-| 业务库 | 用户 / 课程 / 选课 / 资料 / 笔记 / 问答日志，8 张表，外键 + CHECK + UNIQUE + 事务 |
+| 业务库 | 用户 / 课程 / 选课 / 资料 / 笔记 / 问答日志，9 张表（含倒排索引表），外键 + CHECK + UNIQUE + 事务 |
 | 向量库 | `doc_chunk` 表内 `VECTOR(384)` 列 + `L2_DISTANCE` 排序，权限过滤与向量检索**同一条 SQL** |
-| 日志/溯源 | `qa_log` + `qa_citation`，回答可回溯到具体资料或笔记片段 |
+| 关键词索引 | `chunk_term` 倒排表（中文二元组 / 英文词），支撑 BM25 与混合检索 |
+| 日志/溯源 | `qa_log` + `qa_citation`，回答可回溯到具体资料或笔记片段，并驱动教师端学情分析 |
 
 ---
 
@@ -17,7 +18,7 @@
 
 - **操作系统**：Windows + WSL2 Ubuntu（SeekDB 嵌入式 Python 绑定目前只提供 Linux 版本）
 - **Python**：3.10+（实测 3.12）
-- **必装依赖**：`flask`、`werkzeug`、`seekdb`、`pyseekdb`（嵌入模型）、`python-docx`、`pypdf`
+- **必装依赖**：`flask`、`werkzeug`、`seekdb`、`pyseekdb`（含 `onnxruntime` / `tokenizers`）、`python-docx`、`pypdf`
 
 ```bash
 # 在 WSL2 Ubuntu 中执行
@@ -26,8 +27,12 @@ source ~/seekdb-labs/project2/.venv/bin/activate
 pip install flask werkzeug "seekdb>=1.4.0" "pyseekdb==1.4.0.post1" python-docx pypdf
 ```
 
-> 说明：`pyseekdb` 首次调用嵌入函数会**自动下载约 86MB 的 ONNX 模型**（BGE 小模型，输出 **384 维**），
-> 之后离线可用。向量维度与 `schema.sql` 中 `VECTOR(384)` 严格一致，换模型必须同步改表。
+> 嵌入模型说明：pyseekdb 自带的默认模型是英文 `all-MiniLM-L6-v2`（384 维，约 86MB），
+> 对中文课程语料的语义区分度很低（评测集上纯向量 Hit@1 仅 0.167）。
+> 本项目默认改用多语言 `paraphrase-multilingual-MiniLM-L12-v2`（384 维，约 130MB），
+> 首次使用时自动从 `hf-mirror.com` 下载到 `~/.cache/pyseekdb/zh_embedding/`，之后离线可用；
+> 下载失败会自动回退英文模型，也可用 `EMBEDDING_BACKEND=minilm` 强制回退。
+> 两种模型维度均为 384，与 `schema.sql` 中 `VECTOR(384)` 严格一致。
 
 ---
 
@@ -40,7 +45,7 @@ source ~/seekdb-labs/project2/.venv/bin/activate
 # 1) 初始化数据库（建库 + 建表 + 灌 seed 数据）
 python init_db.py
 
-# 2) 建立/重建向量索引（资料 + 笔记 → 切块 → 嵌入 → doc_chunk）
+# 2) 建立/重建向量索引与倒排索引（资料 + 笔记 → 切块 → 嵌入 → doc_chunk / chunk_term）
 python rag_index.py rebuild
 
 # 3) 启动 Web 服务
@@ -54,9 +59,18 @@ python app.py
 | 角色 | 账号 | 说明 |
 |---|---|---|
 | 教师 | `liubo` | 教「数据库原理」「操作系统」 |
-| 教师 | `dianachen` | 教「计算机网络」 |
-| 学生 | `alice` | 选了三门课 |
+| 教师 | `dianachen` | 教「计算机网络」「编译原理」 |
+| 教师 | `wangfang` | 教「数据结构」「算法设计与分析」 |
+| 教师 | `zhaolei` | 教「计算机组成原理」「数字逻辑」 |
+| 教师 | `sunyu` | 教「软件工程」「Web 应用开发」 |
+| 教师 | `linhui` | 教「人工智能导论」「机器学习基础」 |
+| 学生 | `alice` | 选了五门课，资料/笔记最全 |
 | 学生 | `charlie` / `david` / `emily` / `frank` | 选课组合不同，用于演示权限差异 |
+
+学生共 25 个账号（`alice` `charlie` `david` `emily` `frank` 以及 `lisiyuan` `chenxiao`
+`yangfan` `huanglei` `wutong` `xujing` `machao` `zhulin` `hujie` `guoyu` `hexin`
+`gaoxiang` `linke` `luohao` `zhengshuang` `xieting` `tangrui` `hanxue` `caoyang` `dengjia`），
+全部选课关系见 `seed.sql`。
 
 ### 启用真实大模型（可选）
 
@@ -91,16 +105,21 @@ pkill -TERM -f '[p]ython app.py'
 
 ```
 project2/
-├── app.py                 # Flask 应用：登录/选课/资料/笔记/问答 全部路由
+├── app.py                 # Flask 应用：登录/选课/资料/笔记/问答/学情分析 全部路由
 ├── db.py                  # 共享连接层（单实例 + 线程锁 + 退出落盘）
-├── rag_index.py           # 检索管道：文本抽取/切块/嵌入/写入 chunk/增量同步/retrieve
+├── rag_index.py           # 检索管道：抽取/切块/嵌入/倒排索引/增量同步/向量+BM25+门控混合
+├── zh_embedder.py         # 多语言嵌入后端（384 维，自动下载 + 失败回退）
+├── analytics.py          # 教师端学情分析：qa_log / qa_citation 实时聚合
+├── eval_retrieval.py      # 检索效果评测：纯向量 / BM25 / 混合 对比
+├── eval_set.json          # 40 条标注评测问题（30 术语题 + 10 改写题）
 ├── llm.py                 # DeepSeek 客户端（失败自动降级）
 ├── init_db.py             # 初始化：schema.sql + seed.sql + P1 验证查询
-├── schema.sql             # 8 张表 DDL（含约束、索引与设计注释）
-├── seed.sql               # 演示数据（2 教师 / 5 学生 / 3 课 / 10 资料 / 10 笔记）
-├── queries.sql            # 关键业务 SQL 与统计查询（19 条，含视图与向量检索）
+├── schema.sql             # 9 张表 DDL（含约束、索引与设计注释）
+├── seed.sql               # 演示数据（6 教师 / 25 学生 / 12 课 / 20 资料 / 10 笔记 / 12 条问答）
+├── seed_docs/             # 20 份真实课程资料正文（建索引时抽取）
+├── queries.sql            # 关键业务 SQL 与统计查询（24 条，含视图、向量与学情查询）
 ├── er_diagram.md          # ER 图与关系模式说明
-├── templates/             # Jinja2 模板（base/login/home/course_detail/ask/error）
+├── templates/             # Jinja2 模板（base/login/home/course_detail/ask/analytics/error）
 ├── uploads/               # 上传的教学资料（运行时生成）
 ├── p0_probe.py            # P0 技术能力验证脚本
 ├── _test_p3.py            # P3 资料与笔记测试
@@ -114,6 +133,8 @@ project2/
 └── p8_verify.py           # P8 收尾：索引清理校验 + 测试数据清理
 ```
 
+运行 `eval_retrieval.py` 后会在同目录生成 `eval_results.md`（评测结果，不参与运行）。
+
 ---
 
 ## 五、功能与权限
@@ -125,6 +146,7 @@ project2/
 - 修改资料标题/简介（标题参与检索，自动重建该资料向量索引）
 - 软删除资料（`status='deleted'`，同时清理其向量分块）
 - 智能问答（检索范围为**自己所教课程**的公开资料）
+- 学情分析：高频问题、资料引用排行、零引用资料预警、课程知识库覆盖率
 
 ### 学生
 - 浏览 / 搜索课程（关键字、学期、学分筛选），选课 / 退课（容量与重复选课约束、事务保证）
@@ -137,14 +159,64 @@ project2/
 - 个人中心：查看账号信息与统计（教师：课程数/资料数；学生：选课数/笔记数/提问数）、修改密码
 
 ### 智能问答（RAG）流程
-1. 问题向量化（384 维）
-2. 一条 SQL 内完成「权限过滤 + `ORDER BY L2_DISTANCE` + Top-K」
-3. 组装带编号的参考资料提示词 → 调 DeepSeek（无 Key 则输出检索摘要）
+1. 问题向量化（多语言模型，384 维）；同时按中文二元组 / 英文词切词
+2. 两路召回：向量 Top30（`L2_DISTANCE`）+ 关键词 Top30（`chunk_term` 倒排 + BM25），
+   两路的权限过滤都在 SQL 的 WHERE 中下推
+3. 门控选择：BM25 归一化置信度 ≥ 0.25 时用关键词结果（术语/缩写更准），
+   否则用向量结果（改写问法的语义兜底）；再组装带编号的参考资料提示词 → 调 DeepSeek
 4. 答案 + 引用写入 `qa_log` / `qa_citation`，页面展示可点击的来源
+
+问答页可切换 **门控混合 / 纯向量 / 纯关键词 / 朴素 RRF** 四种模式，用于现场对比同一问题的引用差异。
 
 ---
 
-## 六、常见问题
+## 六、检索效果评测
+
+`eval_set.json` 内置 40 条人工标注问题（30 条术语题 + 10 条改写问法，覆盖 3 门课、10 份资料），
+用于对比四种检索方式：
+
+```bash
+# 先停掉 app.py（嵌入式单写者）
+pkill -TERM -f '[p]ython app.py'
+
+source ~/seekdb-labs/project2/.venv/bin/activate
+cd /mnt/d/课件报告/大三上/数据库/实验/大实验/project2
+python eval_retrieval.py
+```
+
+输出同目录 `eval_results.md`，包含：
+
+| 指标 | 含义 |
+|---|---|
+| Hit@1 | 第一名是否命中正确资料来源 |
+| Recall@5 | 前 5 条是否包含正确来源 |
+| MRR@5 | 正确来源首次出现名次的倒数均值 |
+| 平均耗时 | 单题检索耗时（毫秒） |
+| 越权条数 | 返回结果中违反权限边界的条数，应为 0 |
+
+同时输出「门控混合相对各基线的提升 / 下降题数」、分题型指标与逐题名次，
+可直接作为实验报告的检索效果对比表。
+
+实测结果（40 题，K=5，越权条数均为 0）：
+
+| 检索方式 | Hit@1 | Recall@5 | MRR@5 | 平均耗时(ms) |
+|---|---|---|---|---|
+| 纯向量（多语言模型） | 0.750 | 0.925 | 0.826 | 9.6 |
+| 纯关键词 BM25 | 0.825 | 0.925 | 0.858 | 4.6 |
+| 朴素 RRF 融合 | 0.825 | 0.975 | 0.885 | 13.1 |
+| **门控混合（默认）** | **0.875** | **0.975** | **0.915** | 5.2 |
+
+分题型看：术语题上门控混合与 BM25 持平（Hit@1 0.967、Recall@5 1.000）；
+改写题上 BM25 只有 0.400 / 0.700，门控混合提升到 0.600 / 0.900。
+另外，把默认英文 `all-MiniLM-L6-v2` 换成本项目的多语言模型后，同一组术语题的纯向量
+Hit@1 从 0.167 提升到 0.800——这组 ablation 说明"默认模型直接套壳"在中文场景并不可用。
+
+**旧库升级**：`chunk_term` 是新增表，但**不需要清空业务数据**。直接执行
+`python rag_index.py rebuild` 会自动补建该表并重建派生索引；只有全新环境才需要 `init_db.py`。
+
+---
+
+## 七、常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
@@ -152,5 +224,5 @@ project2/
 | `Unknown database 'project2'` | 数据目录被清空或上次非正常退出。重新 `init_db.py` + `rag_index.py rebuild` |
 | `Can't connect to local server through socket` | 有另一个进程（如 app）占着数据库。先停 app，再跑 init/脚本 |
 | 数据库文件在哪 | 默认 `~/seekdb-labs/project2/data/seekdb_project2.db`（勿放 `/tmp`，可能被清理） |
-| 嵌入模型下载很慢 | 首次会自动下载 86MB ONNX 模型，只发生一次 |
+| 嵌入模型下载很慢 | 首次会自动下载嵌入模型（英文 86MB / 多语言 130MB），只发生一次；失败可 `EMBEDDING_BACKEND=minilm` 回退 |
 | 页面提示“检索摘要模式” | 未设置 `DEEPSEEK_API_KEY`，属预期的降级行为 |

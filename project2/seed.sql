@@ -6,46 +6,46 @@
 
 -- ------- 2 个教师 (user_id = 1, 2) -------
 INSERT INTO user (username, password_hash, role, real_name, email) VALUES
-('liubo',    'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'teacher', '刘博', 'liubo@school.edu'),
-('dianachen','scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'teacher', '陈娟', 'dianachen@school.edu');
+('T1001', 'scrypt:32768:8:1$YORjVJOs9F6Rh95j$c9e747caaf46028266ed7bb08f7cac8fda24c686e321d5335df4f7ea7769f7afdf14f58b562f7933c4589b52deeba7b414ea5ad9f43dc3678279d35d3011cb5d', 'teacher', '刘博', 'T1001@school.edu'),
+('T1002', 'scrypt:32768:8:1$0dSdPYUJUc5eRocj$ea30fd04de116c1bf57cf9c41f744211d2d943025937989bd7d92426cbfa17be779cf4d8b29d675becd2f363889380a49b8b32cce31b107668efbdb6e72f5c5a', 'teacher', '陈娟', 'T1002@school.edu');
 
 -- ------- 5 个学生 (user_id = 3, 4, 5, 6, 7) -------
 INSERT INTO user (username, password_hash, role, real_name, email) VALUES
-('alice',   'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '王爱丽', 'alice@school.edu'),
-('charlie', 'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '张查理', 'charlie@school.edu'),
-('david',   'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '李大伟', 'david@school.edu'),
-('emily',   'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '赵艾米', 'emily@school.edu'),
-('frank',   'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '周明翰', 'frank@school.edu');
+('2023010101', 'scrypt:32768:8:1$tiiphXoiSfAyxEqP$bbce36066b6c80357f35997874a68ecf48a181f8831d9987021a5ba5ee797a6cd750f32436ad35b68e915cbdfc44bb7bc0916ed2e011595efcd69e0cad3629fc', 'student', '王爱丽', '2023010101@school.edu'),
+('2023010102', 'scrypt:32768:8:1$Zk84yqfNSUJWSD6d$4a2d5c8156e85fdd58681fc019aaf62a940368c4c30916273631aa810903311e6048e83bdee097fe9711aa09472a1e5a62b41519c7146f186f6048bed7987525', 'student', '张查理', '2023010102@school.edu'),
+('2023010103', 'scrypt:32768:8:1$YtEZHEwNsYgDMUax$94fe97bfd1a2a420a75ace47bf20a98cb7670fd6285539b9c8a6496fb77c690b2df81aaabe48ccea3660c7f03aa3a47f22e899cb7de22d72333154bca6168e97', 'student', '李大伟', '2023010103@school.edu'),
+('2023010104', 'scrypt:32768:8:1$EajUqOzVhudmiYIV$9f43aed156c2becae8e1c5c003e0b894a6c084fd7cfcb412313508cc7a8703cc462ceea4b09dddd7f076ac0f62e3ebfb077edcc03575a9794a1130ba2e2bffef', 'student', '赵艾米', '2023010104@school.edu'),
+('2023010105', 'scrypt:32768:8:1$B1aLL9C67Z7AxKUc$4f0887cc007df6878849fa7af4ffa200bc61674fbd41bf660d9b2bcad61582259dc9204f375722a64fd55a73a826bb8630fcf58ef9c5a2f19d5945eae76a5509', 'student', '周明翰', '2023010105@school.edu');
 
 -- ------- 20 个扩展学生 (user_id = 12 ~ 31, 显式指定防止与教师 ID 冲突) -------
 INSERT INTO user (user_id, username, password_hash, role, real_name, email) VALUES
-(12, 'lisiyuan',    'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '李思远', 'lisiyuan@school.edu'),
-(13, 'chenxiao',    'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '陈晓',   'chenxiao@school.edu'),
-(14, 'yangfan',     'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '杨帆',   'yangfan@school.edu'),
-(15, 'huanglei',    'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '黄蕾',   'huanglei@school.edu'),
-(16, 'wutong',      'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '吴桐',   'wutong@school.edu'),
-(17, 'xujing',      'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '徐静',   'xujing@school.edu'),
-(18, 'machao',      'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '马超',   'machao@school.edu'),
-(19, 'zhulin',      'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '朱琳',   'zhulin@school.edu'),
-(20, 'hujie',       'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '胡杰',   'hujie@school.edu'),
-(21, 'guoyu',       'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '郭雨',   'guoyu@school.edu'),
-(22, 'hexin',       'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '何欣',   'hexin@school.edu'),
-(23, 'gaoxiang',    'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '高翔',   'gaoxiang@school.edu'),
-(24, 'linke',       'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '林可',   'linke@school.edu'),
-(25, 'luohao',      'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '罗浩',   'luohao@school.edu'),
-(26, 'zhengshuang', 'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '郑爽',   'zhengshuang@school.edu'),
-(27, 'xieting',     'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '谢婷',   'xieting@school.edu'),
-(28, 'tangrui',     'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '唐睿',   'tangrui@school.edu'),
-(29, 'hanxue',      'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '韩雪',   'hanxue@school.edu'),
-(30, 'caoyang',     'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '曹阳',   'caoyang@school.edu'),
-(31, 'dengjia',     'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'student', '邓佳',   'dengjia@school.edu');
+(12, '2023010106', 'scrypt:32768:8:1$DWZ66dYSLsD9y4UC$5aad964cd742f58f15d33349def166adea509b3c79fb3188d8d55e8236d133749e169e57c8a619f8af3b31ba4846ef542e4390b51c7c5331d98d8aadd26147bb', 'student', '李思远', '2023010106@school.edu'),
+(13, '2023010107', 'scrypt:32768:8:1$ZiGbziET1dcol5J1$f0cdb3619603ca19b9308fc4d8413596725078cbeef63e4c68c9a5331e90e9b1a1bebf10febc0712c7b39548d76dac64d9dfb4e67a44b057df52ac8ce010087e', 'student', '陈晓', '2023010107@school.edu'),
+(14, '2023010108', 'scrypt:32768:8:1$DXzlQC4NtZmjddSF$6e9703627524cfc063357209225103fc550168acde53f155621973f64623bd1c03995a4b27ee86609db56f9949322647c1eefaeb92415f88411dae5e22a717f8', 'student', '杨帆', '2023010108@school.edu'),
+(15, '2023010109', 'scrypt:32768:8:1$C3SDP9juoKdY1Wph$b3fef6283442b3252fd7e010c8c985d2127678f07b7ccbc9105454ee2500cceb9fa91f5a2ecc7ff250114c7852a1609fa050bf3b8f72b1f9ad3c98ac6d8aaccb', 'student', '黄蕾', '2023010109@school.edu'),
+(16, '2023010110', 'scrypt:32768:8:1$dM9anyxZ97fxwp19$0111690b3ef6ff9ce6b7e27d5bb91cff1a6225d7b3a16c2aca835c65edaab96720f46d5a5d1f40f6892069b9aa27fbc6ffb8e30e10b531fde71090b68089e39e', 'student', '吴桐', '2023010110@school.edu'),
+(17, '2023010111', 'scrypt:32768:8:1$o2qUSuBozyESsy2F$6ac193e49ee9a7550519cf3be94a635ad627c895eea9feb9db64c45b4299c545f33d1e5a2f4191d6ab9fefda5f8118a1752f78c5bf3b07f77967f20374e329d7', 'student', '徐静', '2023010111@school.edu'),
+(18, '2023010112', 'scrypt:32768:8:1$RXDGhNt6JCUZZHj1$3acda3dc82a11cddea0029a2682668081330092df2bff1108e07aad96bda7a7f30ff00f53598dcd9ef9b00fe520d9d800fd7aa5144d336963544c2c1ef7977d8', 'student', '马超', '2023010112@school.edu'),
+(19, '2023010113', 'scrypt:32768:8:1$JLgVN1B8nDBIfhpm$0ff2417e6f1ba406707ea28eb38f5ba0ac5f0d084c60a4227b87c53f5a809a987cc25a980fe9f9c6fa6c70275d74b03e51d99055155d101447754de020056fc5', 'student', '朱琳', '2023010113@school.edu'),
+(20, '2023010114', 'scrypt:32768:8:1$hvDQwT9bb9PIFfrB$10a1b7359beb1f2488416c7fa1b6e503d68e391bdd36410e1c3f337b6d89cc8e3cd63f51d594beb394a3c93da01602d7e7f56f1716b8dff29cae0387718160e4', 'student', '胡杰', '2023010114@school.edu'),
+(21, '2023010115', 'scrypt:32768:8:1$xGuvx0jqRz7OeJ6t$e8c3157059b62e64a31d86d952b3be1123a35645a72b63699d0d9518a401833b77346e5bf5f69d87de6d56084233d6f3156b2fe5e2e831e863b09a9f79469538', 'student', '郭雨', '2023010115@school.edu'),
+(22, '2023010116', 'scrypt:32768:8:1$benHiB2rHGmkfI3p$bbe26a8ce7883fc47d68d4cc832a3cf4d6bbb3b0c2c67208eb7c1237a51488b2dd24aab0c4b5fa75c4ac8e325e774cef75625360e5917ca807fb90220fca112a', 'student', '何欣', '2023010116@school.edu'),
+(23, '2023010117', 'scrypt:32768:8:1$dWxa4ZZAxdz3d7ur$a3ef33472832cfb3d26ad21278c96e8017ef476361a268b5faf840a21687725938e21ab3e8e05af4df2d0f5028bff0e1f232dbc1a862e174950c5b0793a3d3f5', 'student', '高翔', '2023010117@school.edu'),
+(24, '2023010118', 'scrypt:32768:8:1$OilD8Qvlrq2A4PXX$1758c9ca684e6019ed7b12a410c14fcef539be4af7223e2fd06919a521cf1e54e732e2e35c419db21b0b597236ee02eb3ed0092d91b3709b45c8fce8b1f5da7a', 'student', '林可', '2023010118@school.edu'),
+(25, '2023010119', 'scrypt:32768:8:1$o8jCZ4EoHny64gEK$0004445638c342dda9505ed826d1ae8f2fe4f21daca418efdec9101011f836a2907df73a642c96b11cb7a8a4f033d88c1fb588dbe349c7d4039655ad6d7793ff', 'student', '罗浩', '2023010119@school.edu'),
+(26, '2023010120', 'scrypt:32768:8:1$zOr30e2TdQ2JG2TY$2dc95de0f71aea2f6b8ab4cb9677f91221a37b3a8dcfd8049c12c0a9738e2dcbf73ff4297866f15ea63b00228bdf21417c5cef2cf379cb3825f9ebfeeb74791c', 'student', '郑爽', '2023010120@school.edu'),
+(27, '2023010121', 'scrypt:32768:8:1$SC8NMz6hQixYvAsw$24e7209a9ad15e396a94905b3a0e4e5dbe957201a9c52a7651d885f1a380488d332939045c22d2d81eede573c02cf0fcf46aee868e3c00ec6704099c3ecf62f0', 'student', '谢婷', '2023010121@school.edu'),
+(28, '2023010122', 'scrypt:32768:8:1$AcRpStqLQBeDoFqU$db656198c4526c02a1b0caad0d6ebe57a3dc15778f93e626f156e274da2dbe67e29fd39d872e1259fc4f2dd5d348e19096df1b711f1d2ac27b7282c09a2c4616', 'student', '唐睿', '2023010122@school.edu'),
+(29, '2023010123', 'scrypt:32768:8:1$1du9R82CZJBP8TfD$36702c4ea0b16ebd575587807fd3ceda397cd25b53073d4d6e6e0e64771d631b622f49467d29e58a1a2734ee3f46a53ca27278b24ff788e43ed859448eb83755', 'student', '韩雪', '2023010123@school.edu'),
+(30, '2023010124', 'scrypt:32768:8:1$V3wI1XpVEVQhAL3A$7b0f3667c657f4ac1ffaf0bd78c2a13c8eb8132ebfedffc306479f81e20185b7f22060593e1955a22a80ec75c1818c16463c46b2c00ca3f3fce23987442e1aa2', 'student', '曹阳', '2023010124@school.edu'),
+(31, '2023010125', 'scrypt:32768:8:1$YCr6xK5147DbMytK$befdfe69e8052c491c11216a6370b7086eee656b24b5e1640588793bbbcd6bde992d094f52336bca2637ce87b1410c1d3a5345a657dcbe2c1d512dd0194750c5', 'student', '邓佳', '2023010125@school.edu');
 
 -- ------- 4 个扩展教师 (user_id = 8 ~ 11, 显式指定) -------
 INSERT INTO user (user_id, username, password_hash, role, real_name, email) VALUES
-(8, 'wangfang', 'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'teacher', '王芳', 'wangfang@school.edu'),
-(9, 'zhaolei',  'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'teacher', '赵磊', 'zhaolei@school.edu'),
-(10, 'sunyu',   'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'teacher', '孙宇', 'sunyu@school.edu'),
-(11, 'linhui',  'scrypt:32768:8:1$b3gvKZCzNR6oUawD$931aa37d8efe92c638658e87099f15e993d3f9159d497793827ad21a1e28ff0cf4eb85257558101c536ff74a1d00276807f55048aa6b7162e69c0dfbaeb57f42', 'teacher', '林慧', 'linhui@school.edu');
+(8, 'T1003', 'scrypt:32768:8:1$v0Jst6VBG6dQrEaC$b474a6de9210a9df84b9d5b3ec982ee0ac30294dea775f327338cf02279ec63329f36d3b5bea48369a3c961603b7eb556bc285fb06fa6a5a49c296fed659b12a', 'teacher', '王芳', 'T1003@school.edu'),
+(9, 'T1004', 'scrypt:32768:8:1$ov173Sp4er2Wom83$8c74f94af08d4096c51860453bd38558a4e314dd9d51136882420cc24523a64d4a73268b6980c44841ec3da51479d89e8e4220739a7c26541764f268179042f9', 'teacher', '赵磊', 'T1004@school.edu'),
+(10, 'T1005', 'scrypt:32768:8:1$rsLKAvdxvsBdKooh$9437f774dbf56aff2309cbba9e9e99a4f8744a04c8b57ef0d70c22f1a47ef7eb86cb95402344ceadd53dd98dbfe7635cec6312efb53e0be8770f8544e53fe20d', 'teacher', '孙宇', 'T1005@school.edu'),
+(11, 'T1006', 'scrypt:32768:8:1$WA4QRLLLe7YBcYaZ$92bc85dcab5bb9819bf816e2076a2212192d273647c5363fa534329ab856ffcc9feb6311835bee59c23b436644dc32db173f46e1e53f61df7c2074cd29aec806', 'teacher', '林慧', 'T1006@school.edu');
 
 -- ------- 3 门课 -------
 -- course_id=1 数据库原理 (teacher_id=1 刘博)
@@ -66,7 +66,7 @@ INSERT INTO course (course_id, name, teacher_id, capacity, credits, semester) VA
 (9,  'Web 应用开发',   10, 35, 3.0, '2025-2026-2'),
 (10, '人工智能导论',   11, 60, 3.0, '2025-2026-1'),
 (11, '机器学习基础',   11, 40, 3.5, '2025-2026-2'),
-(12, '编译原理',        2, 30, 4.0, '2025-2026-2');
+(12, '编译原理',        2, 5, 4.0, '2025-2026-2');  -- 容量=已选人数, 用于满员异常演示
 
 -- ------- 选课关系 -------
 -- alice(3), charlie(4), david(5), emily(6), frank(7)

@@ -3,7 +3,8 @@ import urllib.request, urllib.parse, http.cookiejar
 
 BASE = "http://localhost:5000"
 
-def login(u, p="abc123"):
+def login(u, p=None):
+    p = p or ("q" + u[-3:])
     cj = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     body = urllib.parse.urlencode({"username": u, "password": p}).encode()
@@ -24,7 +25,7 @@ def check(name, cond):
     print(("  [OK]   " if cond else "  [FAIL] ") + name)
     ok = ok and cond
 
-op = login("alice")
+op = login("2023010101")
 home = get(op, "/")
 check("初始 3 门课都在已选列表", "数据库原理" in home and "操作系统" in home and "计算机网络" in home)
 
@@ -48,7 +49,7 @@ except Exception as e:
     check(f"课程详情页异常: {e}", False)
 
 # 教师详情页
-op2 = login("liubo")
+op2 = login("T1001")
 try:
     page = get(op2, "/courses/1")
     check("教师访问详情页正常", "教学资料" in page)

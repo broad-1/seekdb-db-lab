@@ -1,6 +1,9 @@
 {% extends "base.html" %}
-{% block title %}登录 · 智能课程管理与学习知识库系统{% endblock %}
-{% block body_class %}auth-page{% endblock %}
+{% set is_student = portal == 'student' %}
+{% set is_teacher = portal == 'teacher' %}
+{% set nxt = request.args.get('next', '') %}
+{% block title %}{{ '学生登录' if is_student else ('教师登录' if is_teacher else '登录') }} · 智能课程管理系统{% endblock %}
+{% block body_class %}auth-page{% if portal %} portal-{{ portal }}{% endif %}{% endblock %}
 {% block nav %}{% endblock %}
 
 {% block main %}
@@ -9,32 +12,59 @@
   <aside class="auth-cover">
     <div class="cover-top">
       <span class="brand">SeekDB · 智能课程管理系统</span>
-      <span>题目二 · DB—2026</span>
+      <span>{% if is_student %}Student Portal · 2026{% elif is_teacher %}Faculty Portal · 2026{% else %}题目二 · DB—2026{% endif %}</span>
     </div>
 
     <div class="cover-main">
-      <div class="cover-kicker">题目二 · 智能课程管理与学习知识库系统</div>
+      <div class="cover-kicker">
+        {% if is_student %}学生 · 课程学习与知识库
+        {% elif is_teacher %}教师 · 课程管理与知识库
+        {% else %}题目二 · 智能课程管理与学习知识库系统{% endif %}
+      </div>
       <div class="cover-rule"></div>
       <div class="cover-headline">
-        <span class="vertical-label">课程知识</span>
+        <span class="vertical-label">{% if is_student %}学生学习{% elif is_teacher %}教学管理{% else %}课程知识{% endif %}</span>
         <div>
-          <h1 class="cover-title">智能课程<br>知识库</h1>
-          <div class="cover-en">Intelligent Course Management &amp; Knowledge Base</div>
+          <h1 class="cover-title">
+            {% if is_student %}课程学习<br>知识库
+            {% elif is_teacher %}课程管理<br>知识库
+            {% else %}智能课程<br>知识库{% endif %}
+          </h1>
+          <div class="cover-en">
+            {% if is_student %}Student Learning &amp; Course Knowledge Base
+            {% elif is_teacher %}Faculty Management &amp; Course Knowledge Base
+            {% else %}Intelligent Course Management &amp; Knowledge Base{% endif %}
+          </div>
         </div>
       </div>
       <p class="cover-desc">
-        面向课程教学的学习知识库：教师开课、上传资料，学生选课、记录笔记。
-        系统用向量与关键词混合检索回答问题，并把每一句回答回溯到原始资料片段。
+        {% if is_student %}
+        查看已选课程与教师资料，记录个人笔记，用自然语言检索课程知识，
+        每一句回答都能回到原始资料片段。
+        {% elif is_teacher %}
+        管理自己负责的课程与教学资料，查看选课情况与学情分析，
+        并基于课程资料构建可检索的知识库。
+        {% else %}
+        教师开课、上传资料，学生选课、记录笔记。系统用向量与关键词混合检索
+        回答问题，并把每一句回答回溯到原始资料片段。
+        {% endif %}
       </p>
     </div>
 
     <div class="cover-meta">
       <div><span>规模</span><b>{{ archive_stats[0] }} 门课程 · {{ archive_stats[1] }} 份资料</b></div>
-      <div><span>检索</span><b>向量 + 关键词</b></div>
+      <div>
+        <span>范围</span>
+        <b>{% if is_student %}已选课程 + 我的笔记{% elif is_teacher %}我负责的课程{% else %}按角色分流{% endif %}</b>
+      </div>
       <div><span>状态</span><b class="ok">运行中</b></div>
     </div>
 
-    <div class="archive-seal">题目二<br>智能课程库</div>
+    <div class="archive-seal">
+      {% if is_student %}学生<br>学习空间
+      {% elif is_teacher %}教师<br>管理台
+      {% else %}题目二<br>智能课程库{% endif %}
+    </div>
   </aside>
 
   <section class="auth-panel">
@@ -44,15 +74,50 @@
       <span class="corner bl"></span>
       <span class="corner br"></span>
 
-      <div class="eyebrow">Account Sign-in</div>
-      <h2>账号登录</h2>
-      <p class="auth-sub">教师 / 学生统一入口，使用课程账号登录系统。</p>
+      {% if not portal %}
+      <div class="eyebrow">Choose Portal</div>
+      <h2>选择入口</h2>
+      <p class="auth-sub">学生与教师共用同一套账号体系，按身份进入对应工作台。</p>
 
-      <form method="post" autocomplete="on">
+      <div class="portal-choice">
+        <a class="portal-card"
+           href="{{ url_for('login_student', next=nxt) if nxt else url_for('login_student') }}">
+          <span class="portal-tag">Student</span>
+          <b>学生入口</b>
+          <span>选课 · 课程资料 · 我的笔记 · 知识问答</span>
+          <em>→</em>
+        </a>
+        <a class="portal-card"
+           href="{{ url_for('login_teacher', next=nxt) if nxt else url_for('login_teacher') }}">
+          <span class="portal-tag">Faculty</span>
+          <b>教师入口</b>
+          <span>课程管理 · 资料上传 · 学情分析</span>
+          <em>→</em>
+        </a>
+      </div>
+
+      <div class="auth-foot">
+        <span class="online">默认密码：q + 学号 / 工号后三位</span>
+        <span>v2.0 / 2026</span>
+      </div>
+
+      {% else %}
+      <div class="eyebrow">{{ 'Student Sign-in' if is_student else 'Faculty Sign-in' }}</div>
+      <h2>{{ '学生登录' if is_student else '教师登录' }}</h2>
+      <p class="auth-sub">
+        {% if is_student %}使用学号登录，进入课程学习空间。
+        {% else %}使用工号登录，进入课程管理台。{% endif %}
+        初始密码为 q + 后三位，登录后可在个人中心修改。
+      </p>
+
+      <form method="post"
+            action="{{ url_for('login_student' if is_student else 'login_teacher', next=nxt) if nxt else url_for('login_student' if is_student else 'login_teacher') }}"
+            autocomplete="on">
+        <input type="hidden" name="next" value="{{ nxt }}">
         <label class="field">
-          <span>用户名</span>
+          <span>{{ '学号' if is_student else '工号' }}</span>
           <input type="text" name="username" required autofocus
-                 placeholder="例如 liubo">
+                 placeholder="{{ '例如 2023010101' if is_student else '例如 T1001' }}">
         </label>
         <label class="field">
           <span>密码</span>
@@ -60,24 +125,36 @@
                  placeholder="输入登录密码">
         </label>
         <button type="submit" class="auth-submit">
-          登录系统
+          {{ '进入学习空间' if is_student else '进入管理台' }}
           <span class="arrow">→</span>
         </button>
       </form>
 
       <div class="demo-box">
-        <div class="demo-title">演示账号 · 密码均为 abc123</div>
+        <div class="demo-title">演示账号 · 初始密码 q + 后三位</div>
         <p>
-          <b>教师</b>　liubo · dianachen · wangfang<br>
-          <b>教师</b>　zhaolei · sunyu · linhui<br>
-          <b>学生</b>　alice · david · charlie 等 25 人
+          {% if is_student %}
+          <b>学号</b>　2023010101 · 2023010103 · 2023010102<br>
+          <b>密码</b>　q101 · q103 · q102（以此类推）
+          {% else %}
+          <b>工号</b>　T1001 · T1002 · T1003<br>
+          <b>密码</b>　q001 · q002 · q003（以此类推）
+          {% endif %}
         </p>
+      </div>
+
+      <div class="portal-switch">
+        <a href="{{ url_for('login_teacher' if is_student else 'login_student', next=nxt) if nxt else url_for('login_teacher' if is_student else 'login_student') }}">
+          {{ '教师入口 →' if is_student else '学生入口 →' }}
+        </a>
+        <a href="{{ url_for('login', next=nxt) if nxt else url_for('login') }}">返回入口选择</a>
       </div>
 
       <div class="auth-foot">
         <span class="online">本地运行 · 数据不出设备</span>
         <span>v2.0 / 2026</span>
       </div>
+      {% endif %}
     </div>
   </section>
 

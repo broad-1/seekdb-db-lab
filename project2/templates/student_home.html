@@ -96,11 +96,14 @@
                 </div>
                 <div class="capacity-text">已选 {{ c[4] }} / {{ c[2] }}</div>
               </div>
-              {% if c[4] < c[2] %}
-              <form method="post" action="{{ url_for('enroll', course_id=c[0]) }}">
+              <form method="post" action="{{ url_for('enroll', course_id=c[0]) }}"
+                    class="enroll-form"
+                    data-course="{{ c[1] }}" data-teacher="{{ c[3] }}"
+                    data-capacity="{{ c[2] }}" data-enrolled="{{ c[4] }}"
+                    data-full="{{ '1' if c[4] >= c[2] else '0' }}">
                 <button class="btn-line">选课</button>
               </form>
-              {% else %}
+              {% if c[4] >= c[2] %}
               <span class="stamp">已满</span>
               {% endif %}
             </div>
@@ -132,4 +135,96 @@
 
   </div>
 </main>
+
+<div class="modal fade" id="enrollModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="enrollModalTitle">确认选课</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body" id="enrollModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" id="enrollCancel"
+                data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-primary" id="enrollConfirm">确认选课</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var modalEl = document.getElementById('enrollModal');
+  if (!modalEl || typeof bootstrap === 'undefined') return;
+
+  var modal = new bootstrap.Modal(modalEl);
+  var titleEl = document.getElementById('enrollModalTitle');
+  var bodyEl = document.getElementById('enrollModalBody');
+  var okBtn = document.getElementById('enrollConfirm');
+  var cancelBtn = document.getElementById('enrollCancel');
+  var pending = null;
+
+  function line(text, strongText) {
+    var p = document.createElement('p');
+    p.className = 'mb-1';
+    p.appendChild(document.createTextNode(text));
+    if (strongText) {
+      var b = document.createElement('strong');
+      b.textContent = strongText;
+      p.appendChild(b);
+    }
+    return p;
+  }
+
+  document.querySelectorAll('form.enroll-form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (form.dataset.confirmed === '1') {
+        form.submit();
+        return;
+      }
+      var name = form.dataset.course;
+      var teacher = form.dataset.teacher;
+      var cap = form.dataset.capacity;
+      var enrolled = form.dataset.enrolled;
+      var full = form.dataset.full === '1';
+      pending = form;
+      bodyEl.innerHTML = '';
+
+      if (full) {
+        titleEl.textContent = '选课失败';
+        bodyEl.appendChild(line('《' + name + '》已满（' + enrolled + '/' + cap + '），', '人满，选课失败'));
+        bodyEl.appendChild(line('可以退选其他课程后再试，或联系授课教师。'));
+        okBtn.style.display = 'none';
+        cancelBtn.textContent = '知道了';
+      } else {
+        titleEl.textContent = '确认选课';
+        bodyEl.appendChild(line('确认选择《' + name + '》？'));
+        bodyEl.appendChild(line('授课教师：' + teacher + '，当前已选 ' + enrolled + '/' + cap + '。'));
+        okBtn.style.display = '';
+        cancelBtn.textContent = '取消';
+      }
+      modal.show();
+    });
+  });
+
+  okBtn.addEventListener('click', function () {
+    if (!pending) return;
+    var form = pending;
+    pending = null;
+    modal.hide();
+    form.dataset.confirmed = '1';
+    form.submit();
+  });
+
+  modalEl.addEventListener('hidden.bs.modal', function () {
+    pending = null;
+    okBtn.style.display = '';
+    cancelBtn.textContent = '取消';
+  });
+})();
+</script>
 {% endblock %}

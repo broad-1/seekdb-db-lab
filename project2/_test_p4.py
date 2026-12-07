@@ -83,7 +83,7 @@ try:
     n = rag_index.reindex_material(mid)
     check("真实 txt 文件抽取并索引出 chunk", n > 0, f"chunks={n}")
     # 用独特词检索, 确认能命中且 content 含标记
-    rows = rag_index.retrieve((1, "liubo", "teacher"), unique, top_k=3)
+    rows = rag_index.retrieve((1, "T1001", "teacher"), unique, top_k=3)
     hit = any(unique in (r[3] or "") for r in rows)
     check("按独特语义检索命中新索引资料", hit, f"top3_sources={[(r[0],r[1]) for r in rows]}")
 finally:

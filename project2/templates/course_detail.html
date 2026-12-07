@@ -103,16 +103,16 @@
     </div>
 
     <div class="card shadow-sm mt-4">
-      <div class="card-header bg-white">
-        <strong>👥 选课学生名单 ({{ roster|length }})</strong>
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <strong>👥 选课学生名单 (<span id="roster-count">{{ roster|length }}</span>)</strong>
+        <span id="roster-live" class="text-muted small">自动刷新</span>
       </div>
       <div class="card-body p-0">
-        {% if roster %}
         <table class="table table-sm mb-0">
           <thead class="table-light">
-            <tr><th>#</th><th>姓名</th><th>用户名</th><th>选课时间</th></tr>
+            <tr><th>#</th><th>姓名</th><th>学号 / 工号</th><th>选课时间</th></tr>
           </thead>
-          <tbody>
+          <tbody id="roster-body">
             {% for s in roster %}
             <tr>
               <td>{{ loop.index }}</td>
@@ -121,11 +121,11 @@
               <td class="text-muted small">{{ s[3] }}</td>
             </tr>
             {% endfor %}
+            {% if not roster %}
+            <tr><td colspan="4" class="text-muted p-3">还没有学生选这门课</td></tr>
+            {% endif %}
           </tbody>
         </table>
-        {% else %}
-        <p class="text-muted p-3 mb-0">还没有学生选这门课</p>
-        {% endif %}
       </div>
     </div>
     {% endif %}
@@ -238,4 +238,83 @@
   </div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if owner %}
+<script>
+(function () {
+  var url = "{{ url_for('course_roster_api', course_id=course[0]) }}";
+  var body = document.getElementById('roster-body');
+  var countEl = document.getElementById('roster-count');
+  var liveEl = document.getElementById('roster-live');
+  if (!body || !countEl) return;
+
+  var last = countEl.textContent.trim();
+  var stopped = false;
+
+  function render(data) {
+    countEl.textContent = data.count;
+    body.innerHTML = '';
+    if (!data.students.length) {
+      var tr = document.createElement('tr');
+      var td = document.createElement('td');
+      td.colSpan = 4;
+      td.className = 'text-muted p-3';
+      td.textContent = '还没有学生选这门课';
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    data.students.forEach(function (s, i) {
+      var tr = document.createElement('tr');
+      [String(i + 1), s.real_name, s.username, s.enrolled_at].forEach(function (v, idx) {
+        var td = document.createElement('td');
+        td.textContent = v || '';
+        if (idx === 3) td.className = 'text-muted small';
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  function tick() {
+    if (stopped || document.hidden) return;
+    fetch(url, {headers: {'Accept': 'application/json'}})
+      .then(function (res) {
+        if (res.status === 401 || res.status === 403) {
+          stopped = true;
+          if (liveEl) {
+            liveEl.textContent = '无权限，已停止刷新';
+            liveEl.className = 'text-danger small';
+          }
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
+      .then(function (data) {
+        if (!data || String(data.count) === last) return;
+        render(data);
+        last = String(data.count);
+        if (liveEl) {
+          liveEl.textContent = '名单已更新';
+          liveEl.className = 'text-success small';
+          setTimeout(function () {
+            if (liveEl && !stopped) {
+              liveEl.textContent = '自动刷新';
+              liveEl.className = 'text-muted small';
+            }
+          }, 3000);
+        }
+      })
+      .catch(function () { /* 网络抖动忽略，下一轮继续 */ });
+  }
+
+  setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) tick();
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

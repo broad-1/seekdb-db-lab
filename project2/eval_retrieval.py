@@ -138,7 +138,7 @@ def main():
     lines.append("# 检索效果评测结果\n")
     lines.append(f"- 数据集：`eval_set.json`（{len(items)} 条标注问题，含 10 条改写问法）")
     lines.append(f"- 评测用户：`{user[1]}`（可访问 {len(courses)} 门已选课程）")
-    lines.append(f"- K = {k}，语料为 10 份课程资料 + 10 条学生笔记")
+    lines.append(f"- K = {k}，语料为 20 份课程资料 + 10 条学生笔记")
     lines.append(f"- 生成时间：{time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
     lines.append("## 总体指标\n")

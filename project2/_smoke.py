@@ -14,14 +14,14 @@ all_ok = True
 cj = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 
-# 1. alice 登录
-body = urllib.parse.urlencode({"username": "alice", "password": "abc123"}).encode()
+# 1. 2023010101 登录
+body = urllib.parse.urlencode({"username": "2023010101", "password": "q101"}).encode()
 req = urllib.request.Request(BASE + "/login", data=body, method="POST",
     headers={"Content-Type": "application/x-www-form-urlencoded"})
 r = opener.open(req)
 final_url = r.geturl()
 ok = final_url.endswith("/")  # 登录成功后跳到首页
-print("[1] alice 登录 -> " + ("OK ✓" if ok else "FAIL → " + final_url))
+print("[1] 2023010101 登录 -> " + ("OK ✓" if ok else "FAIL → " + final_url))
 all_ok &= ok
 
 # 2. 主页有 数据库原理
@@ -30,10 +30,10 @@ ok = "数据库原理" in body and "操作系统" in body and "计算机网络" 
 print("[2] 已选 3 门课展示 -> " + ("OK ✓" if ok else "FAIL"))
 all_ok &= ok
 
-# --- 新建会话, david 登录 ---
+# --- 新建会话, 2023010103 登录 ---
 cj2 = http.cookiejar.CookieJar()
 opener2 = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj2))
-body = urllib.parse.urlencode({"username": "david", "password": "abc123"}).encode()
+body = urllib.parse.urlencode({"username": "2023010103", "password": "q103"}).encode()
 req = urllib.request.Request(BASE + "/login", data=body, method="POST",
     headers={"Content-Type": "application/x-www-form-urlencoded"})
 opener2.open(req)
@@ -70,13 +70,13 @@ all_ok &= ok
 # --- 教师登录 ---
 cj3 = http.cookiejar.CookieJar()
 opener3 = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj3))
-body = urllib.parse.urlencode({"username": "liubo", "password": "abc123"}).encode()
+body = urllib.parse.urlencode({"username": "T1001", "password": "q001"}).encode()
 req = urllib.request.Request(BASE + "/login", data=body, method="POST",
     headers={"Content-Type": "application/x-www-form-urlencoded"})
 opener3.open(req)
 home = opener3.open(BASE + "/").read().decode()
 ok = "数据库原理" in home and "操作系统" in home and "计算机网络" not in home
-print("[7] 教师 liubo 看自己的课 -> " + ("OK ✓" if ok else "FAIL"))
+print("[7] 教师 T1001 看自己的课 -> " + ("OK ✓" if ok else "FAIL"))
 all_ok &= ok
 
 # --- 未登录访问被拦截 ---

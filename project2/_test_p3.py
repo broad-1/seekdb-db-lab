@@ -9,7 +9,8 @@ def check(name, cond):
     print(("  [OK]   " if cond else "  [FAIL] ") + name)
     ok = ok and cond
 
-def login(u, p="abc123"):
+def login(u, p=None):
+    p = p or ("q" + u[-3:])
     cj = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     body = urllib.parse.urlencode({"username": u, "password": p}).encode()
@@ -38,9 +39,9 @@ def upload(op, path, filename, content=b"hello p3 test", title="P3测试资料")
     parts.append(f"--{boundary}--\r\n".encode())
     return request(op, path, b"".join(parts), f"multipart/form-data; boundary={boundary}")
 
-teacher = login("liubo")
-student = login("alice")     # 选了课 1,2,3
-outsider = login("frank")    # 只选课 1
+teacher = login("T1001")
+student = login("2023010101")     # 选了课 1,2,3
+outsider = login("2023010105")    # 只选课 1
 
 # 1. 教师给自己课程上传
 st, _ = upload(teacher, "/courses/1/materials/upload", "p3_note.txt")

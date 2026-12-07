@@ -134,17 +134,17 @@ print("\n=== P1 业务查询 (报告要写) ===")
 cursor.execute("SELECT course_id, name, capacity FROM course WHERE status='active' ORDER BY course_id")
 print("Q1 活跃课程:", cursor.fetchall())
 
-# Q2: 多表 JOIN - alice 选了哪些课
+# Q2: 多表 JOIN - 学号 2023010101 选了哪些课
 cursor.execute("""
 SELECT c.name, c.credits, t.real_name AS teacher
 FROM enrollment e
 JOIN course c ON e.course_id = c.course_id
 JOIN user t   ON c.teacher_id = t.user_id
 JOIN user s   ON e.student_id = s.user_id
-WHERE s.username = 'alice' AND e.status = 'active'
+WHERE s.username = '2023010101' AND e.status = 'active'
 ORDER BY c.course_id
 """)
-print("Q2 alice 选课详情:", cursor.fetchall())
+print("Q2 2023010101 选课详情:", cursor.fetchall())
 
 # Q3: 聚合统计 - 每门课已选/剩余容量
 cursor.execute("""
@@ -164,7 +164,7 @@ SELECT m.title, m.file_type, m.file_size,
 FROM material m
 JOIN course c ON m.course_id = c.course_id
 JOIN user u   ON m.uploader_id = u.user_id
-WHERE u.username = 'liubo' AND m.status = 'active'
+WHERE u.username = 'T1001' AND m.status = 'active'
 ORDER BY c.name, m.title
 """)
 print("Q4 刘博上传的资料:", cursor.fetchall())

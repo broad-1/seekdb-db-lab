@@ -1186,3 +1186,84 @@
   .answer-head { flex-direction: column; align-items: flex-start; gap: 6px; }
   .ev-content { font-size: 13px; }
 }
+
+/* ============================================================
+   学生 / 教师双入口
+   ============================================================ */
+.auth-page.portal-student { --seal: #35634d; }
+
+.portal-choice {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.portal-card {
+  position: relative;
+  display: block;
+  padding: 17px 18px 15px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 253, 247, .55);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color .18s, transform .18s, box-shadow .18s;
+}
+
+.portal-card:hover {
+  border-color: var(--ink);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(48, 38, 24, .08);
+  color: var(--ink);
+}
+
+.portal-tag {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .22em;
+  color: var(--seal);
+}
+
+.portal-card b {
+  display: block;
+  margin: 5px 0 5px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.portal-card > span:not(.portal-tag) {
+  display: block;
+  padding-right: 26px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.portal-card em {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  font-style: normal;
+  font-size: 16px;
+  color: var(--seal);
+}
+
+.portal-switch {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 11.5px;
+}
+
+.portal-switch a {
+  color: var(--seal);
+  text-decoration: none;
+}
+
+.portal-switch a:hover { text-decoration: underline; }
+
+@media (max-width: 520px) {
+  .portal-switch { flex-direction: column; gap: 8px; }
+}

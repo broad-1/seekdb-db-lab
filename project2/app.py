@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from functools import wraps
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, request, render_template, redirect, url_for,
-                   session, flash, abort, send_file)
+                   session, flash, abort, send_file, jsonify)
 
 # ---- SeekDB 连接 (共享层, 见 db.py) ----
 import db as seekdb_db
@@ -150,22 +150,22 @@ def is_enrolled(course_id, student_id):
 
 
 # ---- 登录 / 登出 ----
-@app.route("/login", methods=["GET", "POST"])
-def login():
+def _login_view(portal=None):
+    """学生 / 教师共用同一套认证, portal 只决定入口页面的文案与样式."""
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         row = query("SELECT user_id, username, password_hash, role, real_name "
                     "FROM user WHERE username=%s", (username,), fetch="one")
         if row is None:
-            flash("用户名或密码错误", "danger")
+            flash("账号或密码错误", "danger")
         elif not check_password_hash(row[2], password):
-            flash("用户名或密码错误", "danger")
+            flash("账号或密码错误", "danger")
         else:
             session.clear()
             session.update(user_id=row[0], username=row[1], role=row[3], real_name=row[4])
             flash(f"欢迎, {row[4]}!", "success")
-            nxt = request.args.get("next") or ""
+            nxt = (request.args.get("next") or request.form.get("next") or "").strip()
             # 只允许站内相对路径, 防开放重定向
             if not nxt.startswith("/") or nxt.startswith("//"):
                 nxt = url_for("home")
@@ -175,7 +175,23 @@ def login():
         "(SELECT COUNT(*) FROM material WHERE status='active')",
         fetch="one",
     ) or (0, 0)
-    return render_template("login.html", archive_stats=stats)
+    return render_template("login.html", archive_stats=stats, portal=portal)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """默认入口: 选择学生 / 教师门户."""
+    return _login_view(None)
+
+
+@app.route("/login/student", methods=["GET", "POST"])
+def login_student():
+    return _login_view("student")
+
+
+@app.route("/login/teacher", methods=["GET", "POST"])
+def login_teacher():
+    return _login_view("teacher")
 
 
 @app.route("/logout")
@@ -486,6 +502,34 @@ def course_detail(course_id):
                            owner=owner, can_view_materials=can_view_materials,
                            enrolled=enrolled, kw=kw, ftype=ftype,
                            my_materials=my_materials, roster=roster)
+
+
+@app.route("/api/courses/<int:course_id>/roster")
+@login_required
+def course_roster_api(course_id):
+    """授课教师轮询选课名单, 用于详情页自动刷新 (仅本人课程)."""
+    u = current_user()
+    if u[2] != "teacher" or not is_my_course(course_id, u[0]):
+        abort(403)
+    rows = query("""
+    SELECT u.user_id, u.username, u.real_name, e.enrolled_at
+    FROM enrollment e JOIN user u ON e.student_id = u.user_id
+    WHERE e.course_id = %s AND e.status = 'active'
+    ORDER BY e.enrolled_at
+    """, (course_id,))
+    cap = query("SELECT capacity FROM course WHERE course_id=%s",
+                (course_id,), fetch="one")[0]
+    students = []
+    for r in rows:
+        at = r[3]
+        if hasattr(at, "strftime"):
+            at = at.strftime("%Y-%m-%d %H:%M")
+        else:
+            at = str(at)
+        students.append({"student_id": r[0], "username": r[1],
+                         "real_name": r[2], "enrolled_at": at})
+    return jsonify({"course_id": course_id, "capacity": cap,
+                    "count": len(students), "students": students})
 
 
 # ============================================================

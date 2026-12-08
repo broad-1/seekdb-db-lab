@@ -211,7 +211,7 @@ def home():
         # 教师: 自己教的课 + 每课选课统计 (支持按课程名筛选)
         sql = """
         SELECT c.course_id, c.name, c.capacity, c.status,
-               COUNT(e.enrollment_id) AS enrolled
+               COUNT(e.enrollment_id) AS enrolled, c.credits
         FROM course c
         LEFT JOIN enrollment e ON c.course_id = e.course_id AND e.status='active'
         WHERE c.teacher_id = %s"""
@@ -219,7 +219,7 @@ def home():
         if kw:
             sql += " AND c.name LIKE %s"
             params.append(f"%{kw}%")
-        sql += " GROUP BY c.course_id, c.name, c.capacity, c.status ORDER BY c.course_id"
+        sql += " GROUP BY c.course_id, c.name, c.capacity, c.status, c.credits ORDER BY c.course_id"
         rows = query(sql, tuple(params))
         return render_template("teacher_home.html", user=u, courses=rows, kw=kw)
     else:
@@ -228,7 +228,7 @@ def home():
         cr = request.args.get("credits", "").strip()
         enrolled = query("""
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
-               e.status AS enroll_status
+               e.status AS enroll_status, c.credits
         FROM enrollment e
         JOIN course c ON e.course_id = c.course_id
         JOIN user t ON c.teacher_id = t.user_id
@@ -237,7 +237,7 @@ def home():
         """, (u[0],))
         sql = """
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
-               COUNT(e2.enrollment_id) AS enrolled
+               COUNT(e2.enrollment_id) AS enrolled, c.credits
         FROM course c
         JOIN user t ON c.teacher_id = t.user_id
         LEFT JOIN enrollment e2 ON c.course_id = e2.course_id AND e2.status='active'
@@ -261,7 +261,7 @@ def home():
             else:
                 sql += " AND c.credits = %s"
                 params.append(credits_val)
-        sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name ORDER BY c.course_id"
+        sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name, c.credits ORDER BY c.course_id"
         open_courses = query(sql, tuple(params))
         semesters = query("SELECT DISTINCT semester FROM course "
                           "WHERE status='active' ORDER BY semester")

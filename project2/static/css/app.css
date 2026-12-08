@@ -547,6 +547,33 @@
   padding: 0 clamp(18px, 3vw, 36px);
 }
 
+/* 普通页面：提示固定在右上角，避免课程列表滚动后看不到服务端 flash */
+.app-page .flash-wrap {
+  position: fixed;
+  top: 84px;
+  right: 24px;
+  left: auto;
+  z-index: 1080;
+  width: min(420px, calc(100% - 40px));
+  margin: 0;
+  padding: 0;
+}
+
+.app-page .flash-wrap .alert {
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(28, 27, 24, .18);
+}
+
+@media (max-width: 640px) {
+  .app-page .flash-wrap {
+    top: auto;
+    bottom: 16px;
+    right: 16px;
+    left: 16px;
+    width: auto;
+  }
+}
+
 .flash-wrap .alert {
   margin: 0;
   border: 1px solid var(--line-strong);

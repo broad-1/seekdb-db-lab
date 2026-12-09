@@ -10,7 +10,8 @@
       <h1 class="shelf-title">我的课程目录</h1>
       <p class="shelf-sub">
         学生 {{ user[3] }} · 学号 {{ user[1] }} ·
-        在修 {{ enrolled|length }} 门 · 可选 {{ open_courses|length }} 门
+        在修 {{ enrolled|length }} 门 · 可选 {{ open_courses|length }} 门 ·
+        每学期最多 {{ credit_limit }} 学分
       </p>
     </div>
     <span class="stamp done">在册学生</span>
@@ -38,6 +39,7 @@
                 <span>学分 <b>{{ c[5] }}</b></span>
                 <span>教师 <b>{{ c[3] }}</b></span>
                 <span>容量 <b>{{ c[2] }}</b></span>
+                <span>学期 <b>{{ c[6] }}</b></span>
               </div>
             </div>
             <div class="record-actions">
@@ -81,6 +83,8 @@
         {% if open_courses %}
         <div class="record-list">
           {% for c in open_courses %}
+          {% set used = credit_usage.get(c[6], 0) %}
+          {% set after = used + c[5] %}
           <article class="record">
             <span class="record-no">{{ "%02d"|format(loop.index) }}</span>
             <div>
@@ -90,6 +94,7 @@
                 <span>学分 <b>{{ c[5] }}</b></span>
                 <span>教师 <b>{{ c[3] }}</b></span>
                 <span>容量 <b>{{ c[2] }}</b></span>
+                <span>学期 <b>{{ c[6] }}</b></span>
               </div>
             </div>
             <div class="record-actions">
@@ -104,7 +109,11 @@
                     class="enroll-form"
                     data-course="{{ c[1] }}" data-teacher="{{ c[3] }}"
                     data-capacity="{{ c[2] }}" data-enrolled="{{ c[4] }}"
-                    data-full="{{ '1' if c[4] >= c[2] else '0' }}">
+                    data-full="{{ '1' if c[4] >= c[2] else '0' }}"
+                    data-semester="{{ c[6] }}" data-credits="{{ c[5] }}"
+                    data-used="{{ used }}" data-after="{{ after }}"
+                    data-credit-limit="{{ credit_limit }}"
+                    data-credit-over="{{ '1' if after > credit_limit else '0' }}">
                 <button class="btn-line">选课</button>
               </form>
               {% if c[4] >= c[2] %}
@@ -128,6 +137,9 @@
         <div class="side-rows">
           <div><span>在修课程</span><b>{{ enrolled|length }}</b></div>
           <div><span>可选课程</span><b>{{ open_courses|length }}</b></div>
+          {% for s in semesters %}
+          <div><span>{{ s[0] }} 已选</span><b>{{ credit_usage.get(s[0], 0) }} / {{ credit_limit }} 学分</b></div>
+          {% endfor %}
           <div><span>身份</span><b>学生</b></div>
         </div>
         <div class="side-links">
@@ -208,6 +220,12 @@
       var cap = form.dataset.capacity;
       var enrolled = form.dataset.enrolled;
       var full = form.dataset.full === '1';
+      var semester = form.dataset.semester;
+      var credits = form.dataset.credits;
+      var used = form.dataset.used;
+      var after = form.dataset.after;
+      var creditLimit = form.dataset.creditLimit;
+      var creditOver = form.dataset.creditOver === '1';
       pending = form;
       bodyEl.innerHTML = '';
 
@@ -217,10 +235,20 @@
         bodyEl.appendChild(line('可以退选其他课程后再试，或联系授课教师。'));
         okBtn.style.display = 'none';
         cancelBtn.textContent = '知道了';
+      } else if (creditOver) {
+        titleEl.textContent = '选课失败';
+        bodyEl.appendChild(line('《' + name + '》属于 ' + semester + ' 学期。'));
+        bodyEl.appendChild(line('当前已选 ' + used + ' 学分，本课程 ' + credits +
+          ' 学分，选课后 ' + after + '/' + creditLimit + ' 学分。'));
+        bodyEl.appendChild(line('学分超限，', '选课失败，请先退选该学期的其他课程'));
+        okBtn.style.display = 'none';
+        cancelBtn.textContent = '知道了';
       } else {
         titleEl.textContent = '确认选课';
         bodyEl.appendChild(line('确认选择《' + name + '》？'));
         bodyEl.appendChild(line('授课教师：' + teacher + '，当前已选 ' + enrolled + '/' + cap + '。'));
+        bodyEl.appendChild(line('学期：' + semester + '；当前已选 ' + used + ' 学分，本课程 ' +
+          credits + ' 学分，选课后 ' + after + '/' + creditLimit + ' 学分。'));
         okBtn.style.display = '';
         cancelBtn.textContent = '取消';
       }

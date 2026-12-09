@@ -13,6 +13,7 @@
     DB 连接层已抽到 db.py, 与 rag_index.py 共用同一个嵌入式实例.
 """
 import os, sys, uuid
+from decimal import Decimal
 from contextlib import contextmanager
 from functools import wraps
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -103,6 +104,8 @@ def _try_index(fn, *args):
 # ---- Flask App ----
 app = Flask(__name__)
 app.secret_key = os.getenv("APP_SECRET_KEY", "seekdb-course-lab2025")
+app.config["MAX_CREDITS_PER_SEMESTER"] = Decimal(
+    os.getenv("MAX_CREDITS_PER_SEMESTER", "20"))
 # 请求体上限: 比业务上限(20MB)多留 2MB 给 multipart 开销, 防止超大请求先落盘
 app.config["MAX_CONTENT_LENGTH"] = 22 * 1024 * 1024
 
@@ -228,7 +231,7 @@ def home():
         cr = request.args.get("credits", "").strip()
         enrolled = query("""
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
-               e.status AS enroll_status, c.credits
+               e.status AS enroll_status, c.credits, c.semester
         FROM enrollment e
         JOIN course c ON e.course_id = c.course_id
         JOIN user t ON c.teacher_id = t.user_id
@@ -237,7 +240,7 @@ def home():
         """, (u[0],))
         sql = """
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
-               COUNT(e2.enrollment_id) AS enrolled, c.credits
+               COUNT(e2.enrollment_id) AS enrolled, c.credits, c.semester
         FROM course c
         JOIN user t ON c.teacher_id = t.user_id
         LEFT JOIN enrollment e2 ON c.course_id = e2.course_id AND e2.status='active'
@@ -261,15 +264,25 @@ def home():
             else:
                 sql += " AND c.credits = %s"
                 params.append(credits_val)
-        sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name, c.credits ORDER BY c.course_id"
+        sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name, c.credits, c.semester ORDER BY c.course_id"
         open_courses = query(sql, tuple(params))
         semesters = query("SELECT DISTINCT semester FROM course "
                           "WHERE status='active' ORDER BY semester")
         credit_opts = query("SELECT DISTINCT credits FROM course "
                             "WHERE status='active' ORDER BY credits")
+        credit_rows = query("""
+        SELECT c.semester, COALESCE(SUM(c.credits), 0)
+        FROM enrollment e
+        JOIN course c ON e.course_id = c.course_id
+        WHERE e.student_id = %s AND e.status = 'active' AND c.status = 'active'
+        GROUP BY c.semester ORDER BY c.semester
+        """, (u[0],))
+        credit_usage = {r[0]: Decimal(str(r[1])) for r in credit_rows}
         return render_template("student_home.html", user=u,
                                enrolled=enrolled, open_courses=open_courses, kw=kw,
                                semesters=semesters, credit_opts=credit_opts,
+                               credit_usage=credit_usage,
+                               credit_limit=app.config["MAX_CREDITS_PER_SEMESTER"],
                                sem=sem, cr=cr)
 
 
@@ -285,7 +298,7 @@ def enroll(course_id):
             cur.execute("BEGIN")
             try:
                 cur.execute(
-                    f"SELECT capacity FROM course "
+                    f"SELECT capacity, credits, semester FROM course "
                     f"WHERE course_id={course_id} AND status='active'")
                 cap_row = cur.fetchone()
                 if cap_row is None:
@@ -293,6 +306,8 @@ def enroll(course_id):
                     flash("课程不存在或已关闭", "danger")
                     return redirect(url_for("home"))
                 capacity = cap_row[0]
+                course_credits = Decimal(str(cap_row[1]))
+                semester = cap_row[2]
 
                 cur.execute(
                     f"SELECT enrollment_id, status FROM enrollment "
@@ -312,6 +327,24 @@ def enroll(course_id):
                     flash("该课已满", "danger")
                     return redirect(url_for("home"))
 
+                # 按目标课程所在学期统计 active 选课学分，恰好到上限仍允许
+                cur.execute(_fmt("""
+                SELECT COALESCE(SUM(c.credits), 0)
+                FROM enrollment e
+                JOIN course c ON e.course_id = c.course_id
+                WHERE e.student_id = %s AND e.status = 'active'
+                  AND c.status = 'active' AND c.semester = %s
+                """, (sid, semester)))
+                used_credits = Decimal(str(cur.fetchone()[0]))
+                after_credits = used_credits + course_credits
+                credit_limit = app.config["MAX_CREDITS_PER_SEMESTER"]
+                if after_credits > credit_limit:
+                    cur.execute("ROLLBACK")
+                    flash(f"选课失败：{semester} 学期已选 {used_credits} 学分，"
+                          f"本课程 {course_credits} 学分，选课后 {after_credits} 学分，"
+                          f"超过每学期 {credit_limit} 学分上限", "danger")
+                    return redirect(url_for("home"))
+
                 if existing is not None:
                     # 退课后重新选: 复用原记录 (UNIQUE 约束不允许重复插入)
                     cur.execute(
@@ -322,7 +355,8 @@ def enroll(course_id):
                         f"INSERT INTO enrollment (student_id, course_id, status) "
                         f"VALUES ({sid}, {course_id}, 'active')")
                 cur.execute("COMMIT")
-                flash(f"选课成功 (当前选课数 {current+1}/{capacity})", "success")
+                flash(f"选课成功 (当前选课数 {current+1}/{capacity}，"
+                      f"{semester} 学期学分 {after_credits}/{credit_limit})", "success")
             except Exception as e:
                 cur.execute("ROLLBACK")
                 raise

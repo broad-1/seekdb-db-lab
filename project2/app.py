@@ -33,7 +33,7 @@ DB_NAME = seekdb_db.DB_NAME
 
 @contextmanager
 def get_conn():
-    """每次请求新建 connection, 结束自动关闭. 复用 db.py 的单实例 + 进程内锁."""
+    """每次请求新建 connection, 结束自动关闭. 复用 db.py 的同一嵌入式实例."""
     with seekdb_db.conn() as c:
         yield c
 
@@ -297,9 +297,18 @@ def enroll(course_id):
             cur = conn.cursor()
             cur.execute("BEGIN")
             try:
+                # 方案B 行锁: 固定顺序"学生行 -> 课程行", 避免两个事务反向加锁死锁.
+                # 学生行保护"每学期学分上限", 课程行保护"课程容量".
+                cur.execute(
+                    f"SELECT user_id FROM user WHERE user_id={sid} FOR UPDATE")
+                if cur.fetchone() is None:
+                    cur.execute("ROLLBACK")
+                    flash("用户不存在", "danger")
+                    return redirect(url_for("home"))
+
                 cur.execute(
                     f"SELECT capacity, credits, semester FROM course "
-                    f"WHERE course_id={course_id} AND status='active'")
+                    f"WHERE course_id={course_id} AND status='active' FOR UPDATE")
                 cap_row = cur.fetchone()
                 if cap_row is None:
                     cur.execute("ROLLBACK")
@@ -376,6 +385,15 @@ def drop(course_id):
             cur = conn.cursor()
             cur.execute("BEGIN")
             try:
+                # 与选课共用同一把锁顺序: 学生行 -> 课程行.
+                # 学生行保证退课后的学分统计与选课互斥; 课程行保证释放的名额对其他事务可见.
+                cur.execute(
+                    f"SELECT user_id FROM user WHERE user_id={sid} FOR UPDATE")
+                cur.fetchone()
+                cur.execute(
+                    f"SELECT course_id FROM course WHERE course_id={course_id} FOR UPDATE")
+                cur.fetchone()
+
                 cur.execute(
                     f"SELECT enrollment_id FROM enrollment "
                     f"WHERE student_id={sid} AND course_id={course_id} AND status='active'")
@@ -400,6 +418,7 @@ def drop(course_id):
 # P7: 教师课程管理 / 资料修改 / 个人信息 / 条件查询
 # ============================================================
 @app.route("/courses/new", methods=["GET", "POST"])
+@login_required
 @role_required("teacher")
 def course_new():
     u = current_user()
@@ -419,6 +438,8 @@ def course_new():
             else:
                 if not (0 < capacity <= 500):
                     flash("容量需在 1-500 之间", "warning")
+                elif not (0 < credits <= 20):
+                    flash("学分需在 0-20 之间", "warning")
                 else:
                     execute("""
                     INSERT INTO course (name, teacher_id, capacity, credits, semester, status)
@@ -430,44 +451,66 @@ def course_new():
 
 
 @app.route("/courses/<int:course_id>/edit", methods=["GET", "POST"])
+@login_required
 @role_required("teacher")
 def course_edit(course_id):
     u = current_user()
-    if not is_my_course(course_id, u[0]):
-        abort(403)
     c = query("""
     SELECT course_id, name, capacity, credits, semester, status
     FROM course WHERE course_id=%s
     """, (course_id,), fetch="one")
     if c is None:
         abort(404)
+    if not is_my_course(course_id, u[0]):
+        abort(403)
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         capacity = request.form.get("capacity", "").strip()
         credits = request.form.get("credits", "").strip()
         semester = request.form.get("semester", "").strip() or c[4]
         status = request.form.get("status", "active")
-        enrolled = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
-                         (course_id,), fetch="one")[0]
         try:
             capacity = int(capacity)
             credits = float(credits)
         except ValueError:
             flash("容量与学分必须是数字", "warning")
         else:
-            if status not in ("active", "closed", "cancelled"):
+            if not name:
+                flash("课程名称不能为空", "warning")
+            elif status not in ("active", "closed", "cancelled"):
                 flash("课程状态不合法", "warning")
             elif not (0 < capacity <= 500):
                 flash("容量需在 1-500 之间", "warning")
-            elif capacity < enrolled:
-                flash(f"容量不能小于当前已选人数（{enrolled} 人）", "warning")
+            elif not (0 < credits <= 20):
+                flash("学分需在 0-20 之间", "warning")
             else:
-                execute("""
-                UPDATE course SET name=%s, capacity=%s, credits=%s, semester=%s, status=%s
-                WHERE course_id=%s
-                """, (name, capacity, credits, semester, status, course_id))
-                flash("课程信息已更新", "success")
-                return redirect(url_for("home"))
+                with get_conn() as conn:
+                    cur = conn.cursor()
+                    cur.execute("BEGIN")
+                    try:
+                        # 锁课程行, 与选课事务互斥: 防止"教师缩容量"和"学生选课"交错,
+                        # 导致 capacity 被改到小于当前已选人数.
+                        cur.execute(
+                            f"SELECT course_id FROM course WHERE course_id={course_id} FOR UPDATE")
+                        cur.fetchone()
+                        cur.execute(
+                            f"SELECT COUNT(*) FROM enrollment "
+                            f"WHERE course_id={course_id} AND status='active'")
+                        enrolled = cur.fetchone()[0]
+                        if capacity < enrolled:
+                            cur.execute("ROLLBACK")
+                            flash(f"容量不能小于当前已选人数（{enrolled} 人）", "warning")
+                        else:
+                            cur.execute(_fmt("""
+                            UPDATE course SET name=%s, capacity=%s, credits=%s, semester=%s, status=%s
+                            WHERE course_id=%s
+                            """, (name, capacity, credits, semester, status, course_id)))
+                            cur.execute("COMMIT")
+                            flash("课程信息已更新", "success")
+                            return redirect(url_for("home"))
+                    except Exception:
+                        cur.execute("ROLLBACK")
+                        raise
     return render_template("course_form.html", user=u, course=c)
 
 

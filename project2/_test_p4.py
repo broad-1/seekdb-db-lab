@@ -139,7 +139,13 @@ check(f"{sB[1]} 结果无越权", not leakB, f"越权={len(leakB)}")
 # 若 sB 课少, 验证 sB 看不到 sA 独有课程的公开资料
 onlyA = cA - cB
 if onlyA and rA:
-    a_has_only = any(r[5] in onlyA and r[6] == "course" for r in rA)
+    # 用 sA 独有课程里的一篇资料标题做查询, 避免宽泛问题被其他课程的 TopK 淹没
+    target = q1(
+        "SELECT title FROM material WHERE status='active' AND course_id IN ("
+        + ",".join(str(x) for x in sorted(onlyA))
+        + ") ORDER BY material_id LIMIT 1")
+    rA_only = rag_index.retrieve(sA, target[0], top_k=10) if target else []
+    a_has_only = any(r[5] in onlyA and r[6] == "course" for r in rA_only)
     # 只看公开资料 (private 笔记 owner 可见, 与选课无关, 不算越权)
     b_has_only = any(r[5] in onlyA and r[6] != "private" for r in rB)
     check(f"{sA[1]} 能看到自己独有课({sorted(onlyA)})的资料", a_has_only)

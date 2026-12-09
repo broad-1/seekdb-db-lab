@@ -75,8 +75,8 @@ s=$(body_follow /tmp/p7_pwd1.html -b /tmp/ck7_2023010101.txt \
   -d "old_password=wrongpass" -d "new_password=abcdef" "$BASE/profile/password")
 has /tmp/p7_pwd1.html "原密码错误" "错误原密码被拒"
 s=$(body_follow /tmp/p7_pwd2.html -b /tmp/ck7_2023010101.txt \
-  -d "old_password=q101" -d "new_password=q101" "$BASE/profile/password")
-has /tmp/p7_pwd2.html "密码修改成功" "正确原密码可改密"
+  -d "old_password=q101" -d "new_password=abc" "$BASE/profile/password")
+has /tmp/p7_pwd2.html "新密码至少 6 位" "新密码长度校验"
 
 echo "== 5. 条件查询 =="
 s=$(body_of /tmp/p7_f1.html -b /tmp/ck7_2023010101.txt --get --data-urlencode "q=索引" "$BASE/courses/1")
@@ -89,7 +89,7 @@ login 2023010102
 s=$(body_of /tmp/p7_s1.html -b /tmp/ck7_2023010102.txt --get --data-urlencode "q=数据库" "$BASE/")
 has /tmp/p7_s1.html "数据库原理" "课程搜索命中"
 s=$(body_of /tmp/p7_s2.html -b /tmp/ck7_2023010102.txt --get -d "q=zzz不存在" "$BASE/")
-has /tmp/p7_s2.html "暂无可选课程" "课程搜索无结果时正确过滤"
+has /tmp/p7_s2.html "没有符合条件的课程" "课程搜索无结果时正确过滤"
 
 echo "== 6. 清理测试课程 =="
 pkill -TERM -f '[p]ython app.py' 2>/dev/null

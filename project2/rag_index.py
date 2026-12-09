@@ -277,8 +277,6 @@ def reindex_material(material_id):
     text = f"{row[3]}\n{row[4] or ''}\n{body}"
     return _write_chunks("material", material_id, owner_id=row[1],
                          course_id=row[2], visibility=row[7], text=text)
-    return _write_chunks("material", material_id, owner_id=row[1],
-                         course_id=row[2], visibility="course", text=text)
 
 
 # ---- 全量重建 ----

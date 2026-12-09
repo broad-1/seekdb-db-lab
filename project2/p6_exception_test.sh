@@ -56,9 +56,9 @@ expect_code "未登录访问 /ask 被重定向" 302 "$(code_of "$BASE/ask")"
 expect_code "未登录访问课程详情被重定向" 302 "$(code_of "$BASE/courses/1")"
 
 echo "== 3. 角色越权 =="
-login 2023010101
-s=$(body_of /tmp/p6_r1.html -b /tmp/ck_2023010101.txt -F "file=@/tmp/p6_ok.txt" -F "title=x" "$BASE/courses/1/materials/upload")
-expect_code "学生调用上传资料接口被拒" 403 "$s"
+login 2023010105
+s=$(body_of /tmp/p6_r1.html -b /tmp/ck_2023010105.txt -F "file=@/tmp/p6_ok.txt" -F "title=x" "$BASE/courses/3/materials/upload")
+expect_code "未选课学生调用上传资料接口被拒" 403 "$s"
 
 login T1001
 s=$(body_of /tmp/p6_r2.html -b /tmp/ck_T1001.txt -F "file=@/tmp/p6_ok.txt" -F "title=x" "$BASE/courses/3/materials/upload")

@@ -54,6 +54,35 @@ python app.py
 
 浏览器访问 <http://localhost:5000>。
 
+### 局域网访问（本机作为服务器）
+
+如果希望同一 Wi-Fi / 局域网内的其他电脑或手机访问，在 Windows 下双击根目录的
+`局域网访问.bat`，按提示允许管理员权限即可。脚本会：
+
+1. 检查/启动 WSL 里的 Flask 服务；
+2. 读取 Windows 局域网 IP 和 WSL IP；
+3. 在 Windows 上配置端口转发和防火墙规则；
+4. 打印类似 `http://192.168.1.23:5000` 的访问地址。
+
+其他设备用这个地址访问即可。注意：
+
+- WSL2 是 NAT 模式时，必须做 Windows 端口转发；脚本会自动配置。如果已经是 mirrored 模式，
+  脚本会检测到同一个 IP 并跳过端口转发。
+- 每次重启 WSL 后 IP 可能变化，重新运行一次 `局域网访问.bat` 即可刷新转发规则。
+- 校园网如果开启了 AP 隔离，同一 Wi-Fi 下的设备也可能互相访问不了，可以换手机热点测试。
+- 不要把 5000 端口直接映射到公网；演示前建议修改默认密码和 `APP_SECRET_KEY`。
+
+手动排查时可用：
+
+```powershell
+# WSL 的 IP
+wsl -e bash -lc "hostname -I"
+
+# Windows 的局域网 IP（PowerShell）
+Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } |
+  Select-Object InterfaceAlias, IPv4Address, IPv4DefaultGateway
+```
+
 登录入口：`/login` 为身份选择页，学生入口 `/login/student`，教师入口 `/login/teacher`。
 两套入口共用同一张 `user` 表与同一套认证逻辑，登录后的工作台由数据库中的角色决定。
 
@@ -163,6 +192,17 @@ project2/
 
 ### 公共
 - 个人中心：查看账号信息与统计（教师：课程数/资料数；学生：选课数/笔记数/提问数）、修改密码
+
+### 并发控制
+- 每次请求新建连接，不再用应用层全局锁串行化；每条连接显式设置 `READ COMMITTED`
+- 选课 / 退课事务按固定顺序 `SELECT ... FOR UPDATE` 锁学生行、课程行
+- 显式锁在事务前段一次获取、`COMMIT/ROLLBACK` 才释放，接近严格两段锁；
+  固定“学生行 → 课程行”的顺序属于有序加锁的死锁预防
+- 学生行保护学期 20 学分上限，课程行保护容量；行锁层面不同资源不互相阻塞，同一资源排队
+  （嵌入式 SeekDB 是单写者，底层物理写仍可能串行）
+- 日志、检查点、undo/redo 由 SeekDB 引擎负责；应用层只保证正常 `close` / `SIGTERM` 落盘
+- 验证脚本：`python verify_row_lock.py`（独立临时库，不影响演示数据）
+- 教学演示：`python serializability_demo.py`（优先图判环，不连数据库）
 
 ### 智能问答（RAG）流程
 1. 问题向量化（多语言模型，384 维）；同时按中文二元组 / 英文词切词

@@ -113,6 +113,8 @@ flowchart TB
 「选课」在学生与课程之间是 **M:N** 的菱形联系；关系模式落地时拆成 `enrollment` 表，
 联系自身的属性（状态、选课时间、退课时间）随表一起落地。退选履历是独立实体，按时间留痕。
 
+> 本图只展开「课程」和「选退履历」的属性；学生、教师的属性已在图 1 给出，这里保留实体框、不再重复画椭圆，避免一张图过密。
+
 ```mermaid
 flowchart TB
   classDef ent fill:#fdf6e3,stroke:#8c6d3f,stroke-width:2px,color:#2b2118
@@ -138,11 +140,13 @@ flowchart TB
   C3([credits]):::attr
   C4([capacity]):::attr
   C5([semester]):::attr
+  C6([status 进行中/停开/取消]):::attr
   CRS --- C1
   CRS --- C2
   CRS --- C3
   CRS --- C4
   CRS --- C5
+  CRS --- C6
 
   P1([status 在修/已退]):::attr
   P2([enrolled_at]):::attr
@@ -167,6 +171,7 @@ flowchart TB
 
 教师资料、学生资料、学生笔记、教师笔记是**四个独立实体**，不再共用一个 `visibility` 属性：
 教师资料恒为课程公开，其余三类恒为私有。这比「一列可空状态位」更难写错。
+四类来源切分成知识片段的「切分」联系放在图 4，本图只画归属与撰写。
 
 ```mermaid
 flowchart TB
@@ -213,12 +218,29 @@ flowchart TB
   SN --- N1
   SN --- N2
   SN --- N3
+
+  X1([<u>material_id</u>]):::attr
+  X2([title]):::attr
+  X3([status 有效/已删]):::attr
+  SM --- X1
+  SM --- X2
+  SM --- X3
+
+  Y1([<u>note_id</u>]):::attr
+  Y2([title]):::attr
+  Y3([content]):::attr
+  TN --- Y1
+  TN --- Y2
+  TN --- Y3
 ```
 
 ### 7. 图 4：知识片段与问答引用（RAG 的落点）
 
 四类资料/笔记「切分」成知识片段（1:N）；问答记录与知识片段之间是 M:N 的「引用」联系，
 关系模式里落地为带快照属性的 `qa_citation`，这样重建索引也不会丢历史引用。
+
+> 概念上四类资料/笔记同属「资料、笔记」一族，这里合并成一个抽象实体，实现层对应四张表（见图 3 与第二节）；
+> 账户的属性已在图 1 给出，此处只保留实体框；倒排词项 `chunk_term` 是检索辅助结构，只在实现层出现。
 
 ```mermaid
 flowchart TB

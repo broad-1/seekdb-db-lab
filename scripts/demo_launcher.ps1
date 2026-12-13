@@ -136,7 +136,7 @@ if ($Role -eq "teacher" -or $Role -eq "pair") {
 }
 
 Write-Host ""
-Write-Host "Ready. Student: 2023010103 / q103"
+Write-Host "Ready. Student: 202700130103 / q103"
 Write-Host "       Teacher: T1002 / q002"
 Write-Host "Run this launcher again to open another independent pair of windows."
 Write-Host "To stop the server, double-click the stop .bat in the project root."

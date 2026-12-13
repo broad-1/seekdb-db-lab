@@ -9,7 +9,7 @@
       <div class="shelf-eyebrow">Student Record · 学籍档案</div>
       <h1 class="shelf-title">我的课程目录</h1>
       <p class="shelf-sub">
-        学生 {{ user[3] }} · 学号 {{ user[1] }} ·
+        学生 {{ user[2] }} · 学号 {{ user[0] }} ·
         在修 {{ enrolled|length }} 门 · 可选 {{ open_courses|length }} 门 ·
         每学期最多 {{ credit_limit }} 学分
       </p>
@@ -133,16 +133,18 @@
     <aside>
       <div class="side-card">
         <div class="side-title">Student File</div>
-        <div class="side-id">STU-{{ user[1] }}</div>
+        <div class="side-id">STU-{{ user[0] }}</div>
         <div class="side-rows">
           <div><span>在修课程</span><b>{{ enrolled|length }}</b></div>
           <div><span>可选课程</span><b>{{ open_courses|length }}</b></div>
           {% for s in semesters %}
           <div><span>{{ s[0] }} 已选</span><b>{{ credit_usage.get(s[0], 0) }} / {{ credit_limit }} 学分</b></div>
           {% endfor %}
+          <div><span>累计总学分</span><b>{{ total_credits }}</b></div>
           <div><span>身份</span><b>学生</b></div>
         </div>
         <div class="side-links">
+          <a href="{{ url_for('enrollments') }}">选课履历 →</a>
           <a href="{{ url_for('ask') }}">进入智能问答 →</a>
           <a href="{{ url_for('profile') }}">查看个人信息 →</a>
         </div>

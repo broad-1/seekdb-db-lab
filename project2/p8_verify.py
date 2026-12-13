@@ -19,24 +19,23 @@ def check(name, cond, extra=""):
 
 with db.conn() as c:
     cur = c.cursor()
-    cur.execute("SELECT material_id, status, visibility, uploader_id FROM material "
+    cur.execute("SELECT material_id, status, uploader_id FROM student_material "
                 "WHERE title LIKE 'P8%'")
     rows = cur.fetchall()
-    check("测试资料已入库且为私有", len(rows) == 1 and rows[0][1] == "deleted"
-          and rows[0][2] == "private", f"{rows}")
+    check("测试资料已入库且已软删除", len(rows) == 1 and rows[0][1] == "deleted", f"{rows}")
 
     if rows:
         mid = rows[0][0]
-        cur.execute(f"SELECT COUNT(*) FROM doc_chunk WHERE source_type='material' AND source_id={mid}")
+        cur.execute(f"SELECT COUNT(*) FROM doc_chunk WHERE source_type='student_material' AND source_id={mid}")
         n = cur.fetchone()[0]
         check("删除后向量分块已清理", n == 0, f"chunk={n}")
 
         # 清理: 删除分块/引用/资料行与上传文件
-        cur.execute("SELECT file_path FROM material WHERE material_id=%s" % mid)
+        cur.execute("SELECT file_path FROM student_material WHERE material_id=%s" % mid)
         fp = cur.fetchone()[0]
-        cur.execute(f"DELETE FROM qa_citation WHERE source_type='material' AND source_id={mid}")
-        cur.execute(f"DELETE FROM doc_chunk WHERE source_type='material' AND source_id={mid}")
-        cur.execute(f"DELETE FROM material WHERE material_id={mid}")
+        cur.execute(f"DELETE FROM qa_citation WHERE source_type='student_material' AND source_id={mid}")
+        cur.execute(f"DELETE FROM doc_chunk WHERE source_type='student_material' AND source_id={mid}")
+        cur.execute(f"DELETE FROM student_material WHERE material_id={mid}")
         p = fp if os.path.isabs(fp) else os.path.join(db.BASE_DIR, fp)
         if os.path.exists(p):
             os.remove(p)

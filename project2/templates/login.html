@@ -117,7 +117,7 @@
         <label class="field">
           <span>{{ '学号' if is_student else '工号' }}</span>
           <input type="text" name="username" required autofocus
-                 placeholder="{{ '例如 2023010101' if is_student else '例如 T1001' }}">
+                 placeholder="{{ '例如 202700130101' if is_student else '例如 T1001' }}">
         </label>
         <label class="field">
           <span>密码</span>
@@ -134,7 +134,7 @@
         <div class="demo-title">演示账号 · 初始密码 q + 后三位</div>
         <p>
           {% if is_student %}
-          <b>学号</b>　2023010101 · 2023010103 · 2023010102<br>
+          <b>学号</b>　202700130101 · 202700130103 · 202700130102<br>
           <b>密码</b>　q101 · q103 · q102（以此类推）
           {% else %}
           <b>工号</b>　T1001 · T1002 · T1003<br>

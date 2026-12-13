@@ -25,7 +25,7 @@ def check(name, cond):
     print(("  [OK]   " if cond else "  [FAIL] ") + name)
     ok = ok and cond
 
-op = login("2023010101")
+op = login("202700130101")
 home = get(op, "/")
 check("初始 3 门课都在已选列表", "数据库原理" in home and "操作系统" in home and "计算机网络" in home)
 

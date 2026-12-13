@@ -74,30 +74,30 @@ try:
     with db.conn() as c:
         cur = c.cursor()
         cur.execute(
-            f"INSERT INTO material (course_id, uploader_id, title, description, "
-            f"file_path, file_type, file_size, visibility, status) "
-            f"VALUES (1, 1, 'P4测试资料', 'desc', '{rel}', 'txt', 100, 'course', 'active')"
+            f"INSERT INTO teacher_material (course_id, uploader_id, title, description, "
+            f"file_path, file_type, file_size, status) "
+            f"VALUES (1, 'T1001', 'P4测试资料', 'desc', '{rel}', 'txt', 100, 'active')"
         )
         cur.execute("SELECT LAST_INSERT_ID()")
         mid = cur.fetchone()[0]
-    n = rag_index.reindex_material(mid)
+    n = rag_index.reindex_material(mid, "teacher")
     check("真实 txt 文件抽取并索引出 chunk", n > 0, f"chunks={n}")
     # 用独特词检索, 确认能命中且 content 含标记
-    rows = rag_index.retrieve((1, "T1001", "teacher"), unique, top_k=3)
+    rows = rag_index.retrieve(("T1001", "teacher"), unique, top_k=3)
     hit = any(unique in (r[3] or "") for r in rows)
     check("按独特语义检索命中新索引资料", hit, f"top3_sources={[(r[0],r[1]) for r in rows]}")
 finally:
     # 清理
     if mid:
-        rag_index.delete_chunks("material", mid)
+        rag_index.delete_chunks("teacher_material", mid)
         with db.conn() as c:
-            c.cursor().execute(f"DELETE FROM material WHERE material_id={mid}")
+            c.cursor().execute(f"DELETE FROM teacher_material WHERE material_id={mid}")
     if os.path.exists(txt_path):
         os.remove(txt_path)
 
 # 5 & 6. 权限隔离 —— 先看当前数据状态
 print("-- 当前用户与选课 --")
-users = {r[0]: (r[0], r[1], r[2]) for r in qall("SELECT user_id, username, role FROM user ORDER BY user_id")}
+users = {r[0]: (r[0], r[1], r[2]) for r in qall("SELECT username, role, real_name FROM account ORDER BY username")}
 for u in users.values():
     print("   user", u)
 enrolls = qall("SELECT student_id, course_id, status FROM enrollment ORDER BY student_id, course_id")
@@ -108,7 +108,7 @@ for e in enrolls:
 def courses_of(sid):
     return set(r[1] for r in enrolls if r[0] == sid and r[2] == "active")
 
-students = [u for u in users.values() if u[2] == "student"]
+students = [u for u in users.values() if u[1] == "student"]
 # 选课程数不同的两个
 students.sort(key=lambda u: -len(courses_of(u[0])))
 sA = students[0]
@@ -141,7 +141,7 @@ onlyA = cA - cB
 if onlyA and rA:
     # 用 sA 独有课程里的一篇资料标题做查询, 避免宽泛问题被其他课程的 TopK 淹没
     target = q1(
-        "SELECT title FROM material WHERE status='active' AND course_id IN ("
+        "SELECT title FROM teacher_material WHERE status='active' AND course_id IN ("
         + ",".join(str(x) for x in sorted(onlyA))
         + ") ORDER BY material_id LIMIT 1")
     rA_only = rag_index.retrieve(sA, target[0], top_k=10) if target else []
@@ -152,7 +152,7 @@ if onlyA and rA:
     check(f"{sB[1]} 看不到他人独有课的公开资料", not b_has_only)
 
 # 6. 私有笔记隔离
-notes = qall("SELECT note_id, student_id, course_id, title FROM note ORDER BY note_id")
+notes = qall("SELECT note_id, student_id, course_id, title FROM student_note ORDER BY note_id")
 if notes:
     nid, owner, cid, title = notes[0]
     owner_user = users[owner]
@@ -161,8 +161,8 @@ if notes:
     other = others[0]
     r_owner = rag_index.retrieve(owner_user, title or "笔记", top_k=10)
     r_other = rag_index.retrieve(other, title or "笔记", top_k=10)
-    owner_sees = any(r[0] == "note" and r[1] == nid for r in r_owner)
-    other_sees = any(r[0] == "note" and r[1] == nid for r in r_other)
+    owner_sees = any(r[0] == "student_note" and r[1] == nid for r in r_owner)
+    other_sees = any(r[0] == "student_note" and r[1] == nid for r in r_other)
     check(f"笔记 owner({owner_user[1]}) 能搜到自己的笔记", owner_sees)
     check(f"他人({other[1]}) 搜不到该私有笔记", not other_sees,
           f"other 命中来源={[(r[0],r[1]) for r in r_other]}")
@@ -172,12 +172,12 @@ else:
 # 7. 失效同步
 if notes:
     nid = notes[0][0]
-    before = q1(f"SELECT COUNT(*) FROM doc_chunk WHERE source_type='note' AND source_id={nid}")[0]
-    rag_index.delete_chunks("note", nid)
-    after = q1(f"SELECT COUNT(*) FROM doc_chunk WHERE source_type='note' AND source_id={nid}")[0]
+    before = q1(f"SELECT COUNT(*) FROM doc_chunk WHERE source_type='student_note' AND source_id={nid}")[0]
+    rag_index.delete_chunks("student_note", nid)
+    after = q1(f"SELECT COUNT(*) FROM doc_chunk WHERE source_type='student_note' AND source_id={nid}")[0]
     check("delete_chunks 后该源 chunk 清零", before > 0 and after == 0, f"{before}->{after}")
     # 恢复
-    rag_index.reindex_note(nid)
+    rag_index.reindex_note(nid, "student")
 
 print()
 print(f"== 结果: PASS={PASS}  FAIL={FAIL} ==")

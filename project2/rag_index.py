@@ -200,6 +200,7 @@ def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text)
         cur = c.cursor()
         cur.execute("BEGIN")
         try:
+            # 向量分块与倒排词项在同一事务中替换，失败时不会留下半新半旧的索引。
             _delete_terms_of_source(cur, source_type, source_id)
             cur.execute(
                 f"DELETE FROM doc_chunk WHERE source_type='{_esc(source_type)}' "
@@ -207,11 +208,12 @@ def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text)
             )
             for i, (ch, vec) in enumerate(zip(chunks, vecs)):
                 v = _vec_literal(vec)
+                # 每个分块同时保存来源、归属人、课程和可见性，供检索 SQL 直接下推权限条件。
                 cur.execute(
                     f"INSERT INTO doc_chunk "
                     f"(source_type, source_id, owner_id, course_id, visibility, "
                     f"chunk_index, content, embedding) VALUES "
-                    f"('{_esc(source_type)}', {int(source_id)}, {int(owner_id)}, "
+                    f"('{_esc(source_type)}', {int(source_id)}, '{_esc(owner_id)}', "
                     f"{int(course_id)}, '{_esc(visibility)}', {i}, "
                     f"'{_esc(ch)}', {v})"
                 )
@@ -246,94 +248,132 @@ def delete_chunks(source_type, source_id):
 
 
 # ---- 按源重建 ----
-def reindex_note(note_id):
+def reindex_note(note_id, kind="student"):
+    """按来源重建一个笔记的分块.
+
+    kind: "student" 查 student_note / "teacher" 查 teacher_note.
+    两类笔记分表存储, 所以 source_type 也随角色分开, 便于权限谓词直接下推.
+    """
+    table = "teacher_note" if kind == "teacher" else "student_note"
+    owner_col = "teacher_id" if kind == "teacher" else "student_id"
+    source_type = f"{kind}_note"
     with db.conn() as c:
         cur = c.cursor()
         cur.execute(
-            f"SELECT note_id, student_id, course_id, title, content "
-            f"FROM note WHERE note_id={int(note_id)}"
+            f"SELECT note_id, {owner_col}, course_id, title, content "
+            f"FROM {table} WHERE note_id={int(note_id)}"
         )
         row = cur.fetchone()
     if not row:
         return 0
     text = f"{row[3]}\n{row[4] or ''}"
-    return _write_chunks("note", note_id, owner_id=row[1],
+    return _write_chunks(source_type, note_id, owner_id=row[1],
                          course_id=row[2], visibility="private", text=text)
 
 
-def reindex_material(material_id):
+def reindex_material(material_id, kind="teacher"):
+    """按来源重建一个资料的分块.
+
+    kind: "teacher" → teacher_material(公共, visibility='course')
+          "student" → student_material(私有, visibility='private')
+    """
+    table = "student_material" if kind == "student" else "teacher_material"
+    source_type = f"{kind}_material"
+    visibility = "private" if kind == "student" else "course"
     with db.conn() as c:
         cur = c.cursor()
         cur.execute(
             f"SELECT material_id, uploader_id, course_id, title, description, "
-            f"file_path, status, visibility FROM material WHERE material_id={int(material_id)}"
+            f"file_path, status FROM {table} WHERE material_id={int(material_id)}"
         )
         row = cur.fetchone()
     if not row or row[6] != "active":
         # 不存在或已软删除: 清掉其 chunk
-        delete_chunks("material", material_id)
+        delete_chunks(source_type, material_id)
         return 0
     body = extract_text(row[5])
     text = f"{row[3]}\n{row[4] or ''}\n{body}"
-    return _write_chunks("material", material_id, owner_id=row[1],
-                         course_id=row[2], visibility=row[7], text=text)
+    return _write_chunks(source_type, material_id, owner_id=row[1],
+                         course_id=row[2], visibility=visibility, text=text)
 
 
 # ---- 全量重建 ----
 def rebuild_all():
-    """遍历所有 note + 所有 active material, 全量重建索引.
+    """遍历四类来源(教师资料/学生资料/学生笔记/教师笔记), 全量重建索引.
     供初始化或修复时使用. 返回 (note_n, material_n)."""
     with db.conn() as c:
         cur = c.cursor()
-        cur.execute("SELECT note_id FROM note ORDER BY note_id")
-        note_ids = [r[0] for r in cur.fetchall()]
-        cur.execute("SELECT material_id FROM material WHERE status='active' ORDER BY material_id")
-        mat_ids = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT note_id FROM student_note ORDER BY note_id")
+        s_note_ids = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT note_id FROM teacher_note ORDER BY note_id")
+        t_note_ids = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT material_id FROM teacher_material WHERE status='active'")
+        t_mat_ids = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT material_id FROM student_material WHERE status='active'")
+        s_mat_ids = [r[0] for r in cur.fetchall()]
     n = m = 0
-    for nid in note_ids:
-        n += reindex_note(nid)
-    for mid in mat_ids:
-        m += reindex_material(mid)
+    for nid in s_note_ids:
+        n += reindex_note(nid, "student")
+    for nid in t_note_ids:
+        n += reindex_note(nid, "teacher")
+    for mid in t_mat_ids:
+        m += reindex_material(mid, "teacher")
+    for mid in s_mat_ids:
+        m += reindex_material(mid, "student")
     # 清理孤儿 chunk (来源已删除/已软删除), 防止重建后旧内容仍被检索
     with db.conn() as c:
         cur = c.cursor()
         cur.execute(
-            "DELETE FROM doc_chunk WHERE source_type='material' AND source_id NOT IN "
-            "(SELECT material_id FROM material WHERE status='active')")
+            "DELETE FROM doc_chunk WHERE source_type='teacher_material' AND source_id NOT IN "
+            "(SELECT material_id FROM teacher_material WHERE status='active')")
         cur.execute(
-            "DELETE FROM doc_chunk WHERE source_type='note' AND source_id NOT IN "
-            "(SELECT note_id FROM note)")
+            "DELETE FROM doc_chunk WHERE source_type='student_material' AND source_id NOT IN "
+            "(SELECT material_id FROM student_material WHERE status='active')")
+        cur.execute(
+            "DELETE FROM doc_chunk WHERE source_type='student_note' AND source_id NOT IN "
+            "(SELECT note_id FROM student_note)")
+        cur.execute(
+            "DELETE FROM doc_chunk WHERE source_type='teacher_note' AND source_id NOT IN "
+            "(SELECT note_id FROM teacher_note)")
     return n, m
 
 
 # ---- 检索 (P5 复用) ----
 def _perm_where(user):
-    """user = (user_id, username, role). 生成权限过滤的 WHERE 片段 (不带外层 WHERE)."""
-    uid, role = user[0], user[2]
+    """user = (username, role). 生成权限过滤的 WHERE 片段 (不带外层 WHERE)."""
+    uid, role = user[0], user[1]
     if role == "student":
-        # 我选的课里教师公开资料 ∪ 我自己的笔记
+        # 学生范围：已选课程的教师公共资料 ∪ 自己上传的私有学习资料 ∪ 自己的私有笔记。
+        # 条件直接拼入 SQL WHERE，未授权分块不会被取回 Python 内存。
         return (
             f"(course_id IN (SELECT course_id FROM enrollment "
-            f"WHERE student_id={int(uid)} AND status='active') AND visibility='course') "
-            f"OR (owner_id={int(uid)} AND visibility='private')"
+            f"WHERE student_id='{_esc(uid)}' AND status='active') AND visibility='course') "
+            f"OR (owner_id='{_esc(uid)}' AND visibility='private')"
         )
     if role == "teacher":
-        # 我教的课里的公开资料
+        # 我教的课里的公共资料 ∪ 我自己写的备课笔记
         return (
-            f"course_id IN (SELECT course_id FROM course WHERE teacher_id={int(uid)}) "
-            f"AND visibility='course'"
+            f"((course_id IN (SELECT course_id FROM course WHERE teacher_id='{_esc(uid)}') "
+            f"AND visibility='course') "
+            f"OR (owner_id='{_esc(uid)}' AND visibility='private'))"
         )
     return "1=0"
 
 
 def _alive_where():
     """来源存活校验: 资料已软删除 / 笔记已删除时, 其 chunk 不应再被检索.
-    doc_chunk 是多态弱关联 (无外键), 清理靠应用层, 这里再做一层兜底."""
+    doc_chunk 是四类来源的多态弱关联 (无外键), 清理靠应用层, 这里再做一层兜底."""
     return (
-        "((source_type='material' AND EXISTS ("
-        "SELECT 1 FROM material m WHERE m.material_id=doc_chunk.source_id "
-        "AND m.status='active')) OR (source_type='note' AND EXISTS ("
-        "SELECT 1 FROM note n WHERE n.note_id=doc_chunk.source_id)))"
+        "((source_type='teacher_material' AND EXISTS ("
+        "SELECT 1 FROM teacher_material m WHERE m.material_id=doc_chunk.source_id "
+        "AND m.status='active')) "
+        "OR (source_type='student_material' AND EXISTS ("
+        "SELECT 1 FROM student_material m WHERE m.material_id=doc_chunk.source_id "
+        "AND m.status='active')) "
+        "OR (source_type='student_note' AND EXISTS ("
+        "SELECT 1 FROM student_note n WHERE n.note_id=doc_chunk.source_id)) "
+        "OR (source_type='teacher_note' AND EXISTS ("
+        "SELECT 1 FROM teacher_note n WHERE n.note_id=doc_chunk.source_id)))"
     )
 
 
@@ -567,13 +607,19 @@ def get_chunk_context(user, chunk_id):
 
 
 def get_source_title(source_type, source_id):
-    """取引用来源标题, 供 P5 拼接引用."""
+    """取引用来源标题, 供 P5 拼接引用. 四类来源各查各表."""
+    table = {
+        "teacher_material": "teacher_material",
+        "student_material": "student_material",
+        "student_note": "student_note",
+        "teacher_note": "teacher_note",
+    }.get(source_type)
+    if table is None:
+        return "(来源已删除)"
+    key = "material_id" if source_type.endswith("_material") else "note_id"
     with db.conn() as c:
         cur = c.cursor()
-        if source_type == "note":
-            cur.execute(f"SELECT title FROM note WHERE note_id={int(source_id)}")
-        else:
-            cur.execute(f"SELECT title FROM material WHERE material_id={int(source_id)}")
+        cur.execute(f"SELECT title FROM {table} WHERE {key}={int(source_id)}")
         row = cur.fetchone()
     return row[0] if row else "(来源已删除)"
 

@@ -10,16 +10,16 @@
       <div class="card-header bg-white"><strong>基本信息</strong></div>
       <ul class="list-group list-group-flush">
         <li class="list-group-item d-flex justify-content-between">
-          <span class="text-muted">学号 / 工号</span><span>{{ me[1] }}</span></li>
+          <span class="text-muted">学号 / 工号</span><span>{{ me[0] }}</span></li>
         <li class="list-group-item d-flex justify-content-between">
-          <span class="text-muted">姓名</span><span>{{ me[2] }}</span></li>
+          <span class="text-muted">姓名</span><span>{{ me[1] }}</span></li>
         <li class="list-group-item d-flex justify-content-between">
           <span class="text-muted">角色</span>
-          <span>{{ '教师' if me[3] == 'teacher' else '学生' }}</span></li>
+          <span>{{ '教师' if me[2] == 'teacher' else '学生' }}</span></li>
         <li class="list-group-item d-flex justify-content-between">
-          <span class="text-muted">邮箱</span><span>{{ me[4] or '未填写' }}</span></li>
+          <span class="text-muted">邮箱</span><span>{{ me[3] or '未填写' }}</span></li>
         <li class="list-group-item d-flex justify-content-between">
-          <span class="text-muted">注册时间</span><span>{{ me[5] }}</span></li>
+          <span class="text-muted">注册时间</span><span>{{ me[4] }}</span></li>
       </ul>
     </div>
 

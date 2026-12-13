@@ -39,7 +39,7 @@ def resolve(spec):
     with db.conn() as c:
         cur = c.cursor()
         cur.execute(
-            f"SELECT user_id, username, role FROM user "
+            f"SELECT username, role FROM account "
             f"WHERE username='{rag_index._esc(spec['user'])}'"
         )
         user = cur.fetchone()
@@ -48,13 +48,13 @@ def resolve(spec):
 
         cur.execute("""
             SELECT co.name, m.title, m.material_id
-            FROM material m JOIN course co ON m.course_id = co.course_id
+            FROM teacher_material m JOIN course co ON m.course_id = co.course_id
             WHERE m.status='active'
         """)
         gold = {}
         for cname, title, mid in cur.fetchall():
             key = f"{cname}|{title}"
-            gold.setdefault(key, set()).add(("material", int(mid)))
+            gold.setdefault(key, set()).add(("teacher_material", int(mid)))
 
         cur.execute(
             f"SELECT course_id FROM enrollment "

@@ -24,7 +24,7 @@ with db.conn() as c:
     state = {
         "cap2_before": cap_before,
         "material_count": one("SELECT COUNT(*) FROM material"),
-        "material_active": one("SELECT COUNT(*) FROM material WHERE status='active'"),
+        "material_active": one("SELECT COUNT(*) FROM teacher_material WHERE status='active'"),
         "note_count": one("SELECT COUNT(*) FROM note"),
         "qa_count": one("SELECT COUNT(*) FROM qa_log"),
         "enroll2_active": enroll2,

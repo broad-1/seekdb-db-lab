@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}选课履历 · 智能课程管理系统{% endblock %}
+
+{% block main %}
+<main class="shelf">
+
+  <div class="shelf-head">
+    <div>
+      <div class="shelf-eyebrow">Enrollment History · 选课履历</div>
+      <h1 class="shelf-title">我的选课履历</h1>
+      <p class="shelf-sub">
+        学生 {{ user[2] }} · 学号 {{ user[0] }} ·
+        共 {{ logs|length }} 条操作记录（按时间倒序）
+      </p>
+    </div>
+    <span class="stamp done">履历档案</span>
+  </div>
+
+  <div class="shelf-grid">
+
+    <div class="shelf-main">
+
+      <section class="shelf-section">
+        <div class="section-head">
+          <h2><span class="idx">01</span>选退记录</h2>
+          <span class="count">{{ logs|length }} ENTRIES</span>
+        </div>
+
+        {% if logs %}
+        <div class="record-list">
+          {% for log in logs %}
+          <article class="record">
+            <span class="record-no">{{ "%02d"|format(loop.index) }}</span>
+            <div>
+              <a class="record-title" href="{{ url_for('course_detail', course_id=log.course_id) }}">{{ log.course_name }}</a>
+              <div class="record-meta">
+                <span>课程编号 <b>#{{ log.course_id }}</b></span>
+                <span>学分 <b>{{ log.credits }}</b></span>
+                <span>学期 <b>{{ log.semester }}</b></span>
+                <span>操作时间 <b>{{ log.action_at }}</b></span>
+              </div>
+            </div>
+            <div class="record-actions">
+              {% if log.action == 'enroll' %}
+              <span class="stamp done">选课</span>
+              {% else %}
+              <span class="stamp">退课</span>
+              {% endif %}
+              {% if log.current_status == 'active' %}
+              <span class="stamp done">当前在修</span>
+              {% elif log.current_status == 'dropped' %}
+              <span class="stamp">当前已退</span>
+              {% else %}
+              <span class="stamp">无记录</span>
+              {% endif %}
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="record-empty">
+          还没有选课或退课记录。去 <a href="{{ url_for('home') }}">课程目录</a> 选一门课开始。
+        </div>
+        {% endif %}
+      </section>
+
+    </div>
+
+    <aside>
+      <div class="side-card">
+        <div class="side-title">数据来源</div>
+        <div class="side-id">enroll_log</div>
+        <div class="side-rows">
+          <div><span>写入方式</span><b>只追加</b></div>
+          <div><span>当前状态</span><b>实时关联</b></div>
+        </div>
+        <div style="font-size:13px;line-height:1.75;color:#555;margin-top:10px;">
+          履历来自独立的追加式日志表，每次选课 / 退课成功都会写入一条记录，
+          并快照当时的课程名、学分与学期。即使一门课经历「选 → 退 → 重选」，
+          每次操作也都会完整保留，不会被覆盖。
+        </div>
+        <div class="side-links">
+          <a href="{{ url_for('home') }}">返回课程目录 →</a>
+          <a href="{{ url_for('profile') }}">查看个人信息 →</a>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+</main>
+{% endblock %}

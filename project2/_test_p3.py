@@ -40,8 +40,8 @@ def upload(op, path, filename, content=b"hello p3 test", title="P3测试资料")
     return request(op, path, b"".join(parts), f"multipart/form-data; boundary={boundary}")
 
 teacher = login("T1001")
-student = login("2023010101")     # 选了课 1,2,3
-outsider = login("2023010105")    # 只选课 1
+student = login("202700130101")     # 选了课 1,2,3
+outsider = login("202700130105")    # 只选课 1
 
 # 1. 教师给自己课程上传
 st, _ = upload(teacher, "/courses/1/materials/upload", "p3_note.txt")

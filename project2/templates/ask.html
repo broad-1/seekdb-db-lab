@@ -89,7 +89,7 @@
           <div class="cite-meta">
             <span>课程：{{ c.course }}</span>
             <span>片段 #{{ c.chunk_index }}</span>
-            <span>{{ '课程公开资料' if c.visibility == 'course' else '私有笔记' }}</span>
+            <span>{{ c.kind }}</span>
             <a href="{{ url_for('evidence', chunk_id=c.chunk_id) }}">查看原文片段 →</a>
           </div>
           <p class="cite-text">{{ c.content[:140] }}{% if c.content|length > 140 %}…{% endif %}</p>
@@ -98,7 +98,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="record-empty">没有检索到可引用的资料。换一种问法，或先上传相关笔记。</div>
+    <div class="record-empty">没有检索到可引用的资料。换一种问法，或先上传相关学习资料、写笔记。</div>
     {% endif %}
   </section>
   {% endif %}

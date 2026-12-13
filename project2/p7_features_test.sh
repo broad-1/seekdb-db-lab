@@ -20,8 +20,8 @@ echo "== 1. 教师新建课程 =="
 login T1001
 s=$(body_of /tmp/p7_new.html -b /tmp/ck7_T1001.txt "$BASE/courses/new")
 [ "$s" = "200" ] && has /tmp/p7_new.html "新建课程" "打开新建课程页" || no "新建课程页 $s"
-login 2023010101
-s=$(body_of /tmp/p7_new_s.html -b /tmp/ck7_2023010101.txt "$BASE/courses/new")
+login 202700130101
+s=$(body_of /tmp/p7_new_s.html -b /tmp/ck7_202700130101.txt "$BASE/courses/new")
 [ "$s" = "403" ] && ok "学生访问新建课程页被拒 (403)" || no "学生访问新建课程页 $s"
 
 login T1001
@@ -67,28 +67,28 @@ else
 fi
 
 echo "== 4. 个人信息 =="
-login 2023010101
-s=$(body_of /tmp/p7_profile.html -b /tmp/ck7_2023010101.txt "$BASE/profile")
+login 202700130101
+s=$(body_of /tmp/p7_profile.html -b /tmp/ck7_202700130101.txt "$BASE/profile")
 [ "$s" = "200" ] && has /tmp/p7_profile.html "个人中心" "打开个人中心" || no "个人中心 $s"
 has /tmp/p7_profile.html "我的笔记" "显示学生统计数据"
-s=$(body_follow /tmp/p7_pwd1.html -b /tmp/ck7_2023010101.txt \
+s=$(body_follow /tmp/p7_pwd1.html -b /tmp/ck7_202700130101.txt \
   -d "old_password=wrongpass" -d "new_password=abcdef" "$BASE/profile/password")
 has /tmp/p7_pwd1.html "原密码错误" "错误原密码被拒"
-s=$(body_follow /tmp/p7_pwd2.html -b /tmp/ck7_2023010101.txt \
+s=$(body_follow /tmp/p7_pwd2.html -b /tmp/ck7_202700130101.txt \
   -d "old_password=q101" -d "new_password=abc" "$BASE/profile/password")
 has /tmp/p7_pwd2.html "新密码至少 6 位" "新密码长度校验"
 
 echo "== 5. 条件查询 =="
-s=$(body_of /tmp/p7_f1.html -b /tmp/ck7_2023010101.txt --get --data-urlencode "q=索引" "$BASE/courses/1")
+s=$(body_of /tmp/p7_f1.html -b /tmp/ck7_202700130101.txt --get --data-urlencode "q=索引" "$BASE/courses/1")
 has /tmp/p7_f1.html "第3章-索引与查询优化" "资料关键字筛选命中"
 hasnt /tmp/p7_f1.html "第1章-引言" "资料关键字筛选排除无关项"
-s=$(body_of /tmp/p7_f2.html -b /tmp/ck7_2023010101.txt --get -d "type=txt" "$BASE/courses/1")
+s=$(body_of /tmp/p7_f2.html -b /tmp/ck7_202700130101.txt --get -d "type=txt" "$BASE/courses/1")
 has /tmp/p7_f2.html "暂无资料" "资料类型筛选(无 txt) 返回空"
 
-login 2023010102
-s=$(body_of /tmp/p7_s1.html -b /tmp/ck7_2023010102.txt --get --data-urlencode "q=数据库" "$BASE/")
+login 202700130102
+s=$(body_of /tmp/p7_s1.html -b /tmp/ck7_202700130102.txt --get --data-urlencode "q=数据库" "$BASE/")
 has /tmp/p7_s1.html "数据库原理" "课程搜索命中"
-s=$(body_of /tmp/p7_s2.html -b /tmp/ck7_2023010102.txt --get -d "q=zzz不存在" "$BASE/")
+s=$(body_of /tmp/p7_s2.html -b /tmp/ck7_202700130102.txt --get -d "q=zzz不存在" "$BASE/")
 has /tmp/p7_s2.html "没有符合条件的课程" "课程搜索无结果时正确过滤"
 
 echo "== 6. 清理测试课程 =="

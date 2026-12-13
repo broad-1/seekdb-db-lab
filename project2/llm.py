@@ -12,6 +12,27 @@ import os
 import urllib.error
 import urllib.request
 
+_ENV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+
+
+def _load_env_file(path=_ENV_FILE):
+    """读取同目录 .env（KEY=VALUE，每行一条），已存在的环境变量优先."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if k and v and k not in os.environ:
+                    os.environ[k] = v
+    except FileNotFoundError:
+        pass
+
+
+_load_env_file()
+
 BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 TIMEOUT = int(os.getenv("LLM_TIMEOUT", "40"))
@@ -68,7 +89,7 @@ def _chat(messages, temperature=0.2):
 
 
 def build_prompt(question, contexts):
-    """contexts: [{no, title, kind, course, content}]"""
+    """把已授权的检索片段编号后交给模型，约束回答只能依据这些资料。"""
     blocks = []
     for c in contexts:
         blocks.append(

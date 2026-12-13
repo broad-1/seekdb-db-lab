@@ -9,15 +9,15 @@
       <div class="shelf-eyebrow">Evidence · 引用原文</div>
       <h1 class="shelf-title">《{{ title }}》</h1>
       <p class="shelf-sub">
-        {{ course }} · {{ '课程公开资料' if ctx.row[6] == 'course' else '私有笔记' }} · 当前片段 #{{ chunk_index }}
+        {{ course }} · {{ {'teacher_material': '课程公共资料', 'student_material': '我的私有资料', 'student_note': '我的笔记', 'teacher_note': '我的备课笔记'}.get(source_type, '未知来源') }} · 当前片段 #{{ chunk_index }}
       </p>
     </div>
     <span class="stamp done">权限内可见</span>
   </div>
 
   <div class="evidence-links">
-    {% if source_type == 'material' %}
-    <a class="btn-line" href="{{ url_for('material_download', material_id=source_id) }}">下载原文件</a>
+    {% if material_kind %}
+    <a class="btn-line" href="{{ url_for('material_download', kind=material_kind, material_id=source_id) }}">下载原文件</a>
     {% else %}
     <a class="btn-line" href="{{ url_for('course_detail', course_id=ctx.row[5]) }}#note-{{ source_id }}">回到课程笔记</a>
     {% endif %}

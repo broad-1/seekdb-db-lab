@@ -14,7 +14,10 @@ import atexit
 import threading
 from contextlib import contextmanager
 
-import seekdb
+try:
+    import seekdb
+except ImportError:
+    import pyseekdb as seekdb
 
 # 数据目录放在家目录 (不要用 /tmp: 部分 WSL 环境会定期清理 /tmp, 导致数据库丢失)
 DB_DIR = os.getenv(
@@ -78,6 +81,7 @@ def conn():
     进程内大锁串行化, 写事务靠数据库行锁 (SELECT ... FOR UPDATE) 保证正确性.
     """
     init()
+    # 普通单条 SQL 自动提交；业务代码显式 BEGIN 后，仍由 COMMIT/ROLLBACK 结束整个事务。
     c = seekdb.connect(database=DB_NAME, autocommit=True)
     try:
         # 每条连接显式设置隔离级别, 不依赖引擎默认值.

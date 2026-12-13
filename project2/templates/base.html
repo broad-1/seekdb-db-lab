@@ -29,6 +29,9 @@
     </a>
     <nav class="site-nav">
       <a href="{{ url_for('home') }}" class="{{ 'active' if request.endpoint == 'home' }}">课程目录</a>
+      {% if session.get('role') == 'student' %}
+      <a href="{{ url_for('enrollments') }}" class="{{ 'active' if request.endpoint == 'enrollments' }}">选课履历</a>
+      {% endif %}
       <a href="{{ url_for('ask') }}" class="{{ 'active' if request.endpoint == 'ask' }}">智能问答</a>
       {% if session.get('role') == 'teacher' %}
       <a href="{{ url_for('teacher_analytics') }}" class="{{ 'active' if request.endpoint == 'teacher_analytics' }}">学情分析</a>
@@ -36,7 +39,7 @@
       <a href="{{ url_for('profile') }}" class="{{ 'active' if request.endpoint == 'profile' }}">个人中心</a>
     </nav>
     <div class="site-user">
-      {% if session.get('user_id') %}
+      {% if session.get('username') %}
       <span class="site-user-name">
         {{ session.real_name }}<i>{{ {'teacher':'教师','student':'学生'}[session.role] }}</i>
       </span>

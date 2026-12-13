@@ -8,8 +8,10 @@ with db.conn() as c:
     for cid, name in rows:
         cur.execute(f"DELETE FROM doc_chunk WHERE course_id={cid}")
         cur.execute(f"DELETE FROM enrollment WHERE course_id={cid}")
-        cur.execute(f"DELETE FROM material WHERE course_id={cid}")
-        cur.execute(f"DELETE FROM note WHERE course_id={cid}")
+        cur.execute(f"DELETE FROM teacher_material WHERE course_id={cid}")
+        cur.execute(f"DELETE FROM student_material WHERE course_id={cid}")
+        cur.execute(f"DELETE FROM student_note WHERE course_id={cid}")
+        cur.execute(f"DELETE FROM teacher_note WHERE course_id={cid}")
         cur.execute(f"DELETE FROM course WHERE course_id={cid}")
         print(f"[p7_cleanup] 已删除测试课程 #{cid} {name}")
     if not rows:

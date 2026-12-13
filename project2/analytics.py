@@ -20,84 +20,84 @@ def _qall(sql):
         return cur.fetchall()
 
 
+def _lit(v):
+    """把工号/学号 (字符串主键, 如 'T1002') 转成 SQL 字符串字面量, 转义反斜杠与单引号."""
+    return "'" + str(v).replace("\\", "\\\\").replace("'", "''") + "'"
+
+
 def _qone(sql):
     rows = _qall(sql)
     return rows[0] if rows else None
 
 
+# 四类可被引用的来源: (表名, 主键列)。表名即 qa_citation.source_type 的取值。
+_SOURCES = (
+    ("teacher_material", "material_id"),
+    ("student_material", "material_id"),
+    ("student_note", "note_id"),
+    ("teacher_note", "note_id"),
+)
+
+
 def _pairs_for_teacher(tid):
-    """返回 (qa_id, question, asker_id) 集合, 覆盖资料引用与笔记引用两类来源."""
+    """返回 (qa_id, question, asker_id) 集合, 覆盖四类来源的引用."""
     pairs = set()
-    queries = (
-        f"""SELECT q.qa_id, q.question, q.asker_id
-            FROM qa_citation c
-            JOIN qa_log q ON q.qa_id = c.qa_id
-            JOIN material m ON c.source_type='material' AND c.source_id=m.material_id
-            JOIN course co ON co.course_id = m.course_id
-            WHERE co.teacher_id = {int(tid)}""",
-        f"""SELECT q.qa_id, q.question, q.asker_id
-            FROM qa_citation c
-            JOIN qa_log q ON q.qa_id = c.qa_id
-            JOIN note n ON c.source_type='note' AND c.source_id=n.note_id
-            JOIN course co ON co.course_id = n.course_id
-            WHERE co.teacher_id = {int(tid)}""",
-    )
-    for sql in queries:
+    for table, key in _SOURCES:
+        sql = f"""SELECT q.qa_id, q.question, q.asker_id
+                  FROM qa_citation c
+                  JOIN qa_log q ON q.qa_id = c.qa_id
+                  JOIN {table} s ON c.source_type='{table}' AND c.source_id = s.{key}
+                  JOIN course co ON co.course_id = s.course_id
+                  WHERE co.teacher_id = {_lit(tid)}"""
         for r in _qall(sql):
-            pairs.add((int(r[0]), r[1], int(r[2])))
+            pairs.add((int(r[0]), r[1], str(r[2])))
     return pairs
 
 
 def _qa_course_map(tid):
-    """course_id -> {'qa': set(qa_id), 'askers': set(user_id)}"""
+    """course_id -> {'qa': set(qa_id), 'askers': set(username)}"""
     out = {}
-    queries = (
-        f"""SELECT m.course_id, q.qa_id, q.asker_id
-            FROM qa_citation c
-            JOIN qa_log q ON q.qa_id = c.qa_id
-            JOIN material m ON c.source_type='material' AND c.source_id=m.material_id
-            JOIN course co ON co.course_id = m.course_id
-            WHERE co.teacher_id = {int(tid)}""",
-        f"""SELECT n.course_id, q.qa_id, q.asker_id
-            FROM qa_citation c
-            JOIN qa_log q ON q.qa_id = c.qa_id
-            JOIN note n ON c.source_type='note' AND c.source_id=n.note_id
-            JOIN course co ON co.course_id = n.course_id
-            WHERE co.teacher_id = {int(tid)}""",
-    )
-    for sql in queries:
+    for table, key in _SOURCES:
+        sql = f"""SELECT s.course_id, q.qa_id, q.asker_id
+                  FROM qa_citation c
+                  JOIN qa_log q ON q.qa_id = c.qa_id
+                  JOIN {table} s ON c.source_type='{table}' AND c.source_id = s.{key}
+                  JOIN course co ON co.course_id = s.course_id
+                  WHERE co.teacher_id = {_lit(tid)}"""
         for cid, qa_id, asker in _qall(sql):
             d = out.setdefault(int(cid), {"qa": set(), "askers": set()})
             d["qa"].add(int(qa_id))
-            d["askers"].add(int(asker))
+            d["askers"].add(str(asker))
     return out
 
 
 def teacher_dashboard(tid):
-    tid = int(tid)
+    """教师学情看板：课程统计由 SQL 聚合，问答与引用再按课程去重汇总。"""
+    t = _lit(tid)   # 工号是字符串主键, 必须按字符串比较
 
     course_rows = _qall(f"""
         SELECT c.course_id, c.name, c.capacity, c.semester, c.credits,
                (SELECT COUNT(*) FROM enrollment e
                  WHERE e.course_id = c.course_id AND e.status='active') AS enrolled,
-               (SELECT COUNT(*) FROM material m
+               (SELECT COUNT(*) FROM teacher_material m
                  WHERE m.course_id = c.course_id AND m.status='active') AS materials
         FROM course c
-        WHERE c.teacher_id = {tid}
+        WHERE c.teacher_id = {t}
         ORDER BY c.course_id
     """)
 
     qa_map = _qa_course_map(tid)
     pairs = _pairs_for_teacher(tid)
 
-    # 资料引用次数 (未引用也保留, 便于预警)
+    # 教师公共资料的引用次数 (未引用也保留, 便于预警)
+    # 只统计 teacher_material: 学生私有资料/笔记的标题不能出现在教师看板里
     materials = _qall(f"""
         SELECT m.course_id, m.title, COUNT(DISTINCT c.qa_id) AS cited
-        FROM material m
+        FROM teacher_material m
         JOIN course co ON co.course_id = m.course_id
         LEFT JOIN qa_citation c
-               ON c.source_type='material' AND c.source_id = m.material_id
-        WHERE co.teacher_id = {tid} AND m.status='active'
+               ON c.source_type='teacher_material' AND c.source_id = m.material_id
+        WHERE co.teacher_id = {t} AND m.status='active'
         GROUP BY m.course_id, m.title
         ORDER BY cited ASC, m.title ASC
     """)
@@ -152,7 +152,7 @@ def teacher_dashboard(tid):
     total_students = _qone(f"""
         SELECT COUNT(DISTINCT student_id) FROM enrollment
         WHERE status='active' AND course_id IN
-              (SELECT course_id FROM course WHERE teacher_id = {tid})
+              (SELECT course_id FROM course WHERE teacher_id = {t})
     """)
 
     totals = {

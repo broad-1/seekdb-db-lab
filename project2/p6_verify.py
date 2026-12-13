@@ -35,7 +35,7 @@ with db.conn() as c:
         return cur.fetchone()[0]
 
     mats = one("SELECT COUNT(*) FROM material")
-    mats_active = one("SELECT COUNT(*) FROM material WHERE status='active'")
+    mats_active = one("SELECT COUNT(*) FROM teacher_material WHERE status='active'")
     notes = one("SELECT COUNT(*) FROM note")
     qas = one("SELECT COUNT(*) FROM qa_log")
     enroll2 = one("SELECT COUNT(*) FROM enrollment WHERE course_id=2 AND status='active'")

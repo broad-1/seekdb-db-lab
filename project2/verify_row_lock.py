@@ -54,7 +54,7 @@ def create_course(name, capacity, credits, semester):
         cur = c.cursor()
         cur.execute(
             "INSERT INTO course (name, teacher_id, capacity, credits, semester, status) "
-            f"VALUES ('{name}', 1, {capacity}, {credits}, '{semester}', 'active')")
+            f"VALUES ('{name}', 'T1001', {capacity}, {credits}, '{semester}', 'active')")
         cur.execute("SELECT LAST_INSERT_ID()")
         return cur.fetchone()[0]
 
@@ -108,7 +108,7 @@ def login_teacher(base, username):
 def test_last_seat(base):
     cid = create_course("verify_last_seat", 1, 1.0, "2099-2100-1")
     try:
-        clients = [login(base, "2023010110"), login(base, "2023010111")]
+        clients = [login(base, "202700130110"), login(base, "202700130111")]
         barrier = threading.Barrier(2)
         result = {}
 
@@ -136,7 +136,7 @@ def test_credit_cap(base):
     cid_a = create_course("verify_credit_a", 5, 15.0, "2099-2100-2")
     cid_b = create_course("verify_credit_b", 5, 10.0, "2099-2100-2")
     try:
-        clients = [login(base, "2023010112"), login(base, "2023010112")]
+        clients = [login(base, "202700130112"), login(base, "202700130112")]
         barrier = threading.Barrier(2)
         result = {}
 
@@ -159,8 +159,7 @@ def test_credit_cap(base):
             SELECT COALESCE(SUM(c.credits), 0)
             FROM enrollment e
             JOIN course c ON e.course_id = c.course_id
-            JOIN user u ON e.student_id = u.user_id
-            WHERE u.username = '2023010112' AND e.status = 'active'
+            WHERE e.student_id = '202700130112' AND e.status = 'active'
               AND c.status = 'active' AND c.semester = '2099-2100-2'
         """)[0]
         ok = success == 1 and over == 1 and float(total) <= 20.0
@@ -263,8 +262,8 @@ def test_edit_and_drop(base):
     cid = create_course("verify_edit_drop", 2, 1.0, "2099-2100-5")
     try:
         teacher = login_teacher(base, "T1001")
-        s1 = login(base, "2023010113")
-        s2 = login(base, "2023010114")
+        s1 = login(base, "202700130113")
+        s2 = login(base, "202700130114")
         ok_enroll = "选课成功" in s1.post(f"/enroll/{cid}")
         ok_enroll = ok_enroll and "选课成功" in s2.post(f"/enroll/{cid}")
 
@@ -298,6 +297,9 @@ def test_edit_and_drop(base):
 
 def main():
     run_init_db()
+    # 重新初始化数据库连接，因为 run_init_db() 重建了数据库文件
+    db.close()
+    db.init()
     import app as appmod
     from werkzeug.serving import make_server
 

@@ -60,11 +60,11 @@
             </div>
             <div class="d-flex gap-2">
               <a class="btn btn-sm btn-outline-secondary"
-                 href="{{ url_for('material_download', material_id=m[0]) }}">下载</a>
+                 href="{{ url_for('material_download', kind='teacher', material_id=m[0]) }}">下载</a>
               {% if owner %}
               <a class="btn btn-sm btn-outline-secondary"
-                 href="{{ url_for('material_edit', material_id=m[0]) }}">编辑</a>
-              <form method="post" action="{{ url_for('material_delete', material_id=m[0]) }}"
+                 href="{{ url_for('material_edit', kind='teacher', material_id=m[0]) }}">编辑</a>
+              <form method="post" action="{{ url_for('material_delete', kind='teacher', material_id=m[0]) }}"
                     onsubmit="return confirm('确定删除该资料?')">
                 <button class="btn btn-sm btn-outline-danger">删除</button>
               </form>
@@ -131,10 +131,13 @@
     {% endif %}
   </div>
 
-  {% if user[2] == 'student' %}
+  {% if user[1] == 'student' or owner %}
   <div class="col-md-6">
+    {% if user[1] == 'teacher' or enrolled %}
     <div class="card shadow-sm mb-4">
-      <div class="card-header bg-white"><strong>✍️ 写笔记</strong></div>
+      <div class="card-header bg-white">
+        <strong>{{ '✍️ 写备课笔记' if user[1] == 'teacher' else '✍️ 写笔记' }}</strong>
+      </div>
       <div class="card-body">
         <form method="post" action="{{ url_for('note_create', course_id=course[0]) }}">
           <div class="mb-2">
@@ -149,6 +152,7 @@
         </form>
       </div>
     </div>
+    {% endif %}
 
     {% if enrolled %}
     <div class="card shadow-sm mb-4">
@@ -168,10 +172,10 @@
             </div>
             <div class="d-flex gap-2">
               <a class="btn btn-sm btn-outline-secondary"
-                 href="{{ url_for('material_download', material_id=m[0]) }}">下载</a>
+                 href="{{ url_for('material_download', kind='student', material_id=m[0]) }}">下载</a>
               <a class="btn btn-sm btn-outline-secondary"
-                 href="{{ url_for('material_edit', material_id=m[0]) }}">编辑</a>
-              <form method="post" action="{{ url_for('material_delete', material_id=m[0]) }}"
+                 href="{{ url_for('material_edit', kind='student', material_id=m[0]) }}">编辑</a>
+              <form method="post" action="{{ url_for('material_delete', kind='student', material_id=m[0]) }}"
                     onsubmit="return confirm('确定删除该资料?')">
                 <button class="btn btn-sm btn-outline-danger">删除</button>
               </form>
@@ -201,7 +205,9 @@
     {% endif %}
 
     <div class="card shadow-sm">
-      <div class="card-header bg-white"><strong>📝 我的笔记 ({{ notes|length }})</strong></div>
+      <div class="card-header bg-white">
+        <strong>{{ '📝 我的备课笔记' if user[1] == 'teacher' else '📝 我的笔记' }} ({{ notes|length }})</strong>
+      </div>
       <div class="card-body p-0">
         {% if notes %}
         <ul class="list-group list-group-flush">
@@ -209,7 +215,7 @@
           <li class="list-group-item" id="note-{{ n[0] }}">
             <div class="d-flex justify-content-between align-items-start">
               <div class="fw-bold">{{ n[1] }}</div>
-              <form method="post" action="{{ url_for('note_delete', note_id=n[0]) }}"
+              <form method="post" action="{{ url_for('note_delete', kind=note_kind, note_id=n[0]) }}"
                     onsubmit="return confirm('确定删除这条笔记?')">
                 <button class="btn btn-sm btn-outline-danger">删除</button>
               </form>
@@ -219,7 +225,7 @@
             <details class="mt-2">
               <summary class="small text-primary" style="cursor:pointer">编辑</summary>
               <form method="post" class="mt-2"
-                    action="{{ url_for('note_edit', note_id=n[0]) }}">
+                    action="{{ url_for('note_edit', kind=note_kind, note_id=n[0]) }}">
                 <input class="form-control form-control-sm mb-1" name="title"
                        value="{{ n[1] }}" required>
                 <textarea class="form-control form-control-sm mb-1" name="content"

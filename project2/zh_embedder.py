@@ -90,10 +90,12 @@ class ZhEmbedder:
                     [e.type_ids for e in encs], dtype=np.int64)
             hidden = self._session.run(None, feed)[0]
             if hidden.ndim == 3:
+                # 按 attention_mask 做均值池化，padding 位置不参与句子向量计算。
                 m = mask.astype(np.float32)[..., None]
                 vec = (hidden * m).sum(axis=1) / np.clip(m.sum(axis=1), 1e-9, None)
             else:
                 vec = hidden
+            # L2 归一化统一向量长度，后续数据库可用 L2_DISTANCE 比较语义距离。
             vec = vec / np.clip(np.linalg.norm(vec, axis=1, keepdims=True), 1e-9, None)
             out.extend(vec.tolist())
         return out

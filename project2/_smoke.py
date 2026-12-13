@@ -14,14 +14,14 @@ all_ok = True
 cj = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 
-# 1. 2023010101 登录
-body = urllib.parse.urlencode({"username": "2023010101", "password": "q101"}).encode()
+# 1. 202700130101 登录
+body = urllib.parse.urlencode({"username": "202700130101", "password": "q101"}).encode()
 req = urllib.request.Request(BASE + "/login", data=body, method="POST",
     headers={"Content-Type": "application/x-www-form-urlencoded"})
 r = opener.open(req)
 final_url = r.geturl()
 ok = final_url.endswith("/")  # 登录成功后跳到首页
-print("[1] 2023010101 登录 -> " + ("OK ✓" if ok else "FAIL → " + final_url))
+print("[1] 202700130101 登录 -> " + ("OK ✓" if ok else "FAIL → " + final_url))
 all_ok &= ok
 
 # 2. 主页有 数据库原理
@@ -30,10 +30,10 @@ ok = "数据库原理" in body and "操作系统" in body and "计算机网络" 
 print("[2] 已选 3 门课展示 -> " + ("OK ✓" if ok else "FAIL"))
 all_ok &= ok
 
-# --- 新建会话, 2023010103 登录 ---
+# --- 新建会话, 202700130103 登录 ---
 cj2 = http.cookiejar.CookieJar()
 opener2 = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj2))
-body = urllib.parse.urlencode({"username": "2023010103", "password": "q103"}).encode()
+body = urllib.parse.urlencode({"username": "202700130103", "password": "q103"}).encode()
 req = urllib.request.Request(BASE + "/login", data=body, method="POST",
     headers={"Content-Type": "application/x-www-form-urlencoded"})
 opener2.open(req)

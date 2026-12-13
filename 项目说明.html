@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目说明书 · SeekDB 智能课程管理与学习知识库</title>
+<style>
+:root{
+  --paper:#f4f2ec; --card:#fffdf8; --ink:#1c1b18; --muted:#6b665c;
+  --line:#ddd6c7; --line2:#c8bfab; --accent:#2f4f5f; --accent2:#223d49;
+  --copper:#a2603a; --green:#2f6b4f; --gold:#8f742c; --seal:#a23a2a;
+  --blue-soft:#e9f0f4; --green-soft:#e9f2ec; --gold-soft:#f7f0dd; --red-soft:#f8e9e5;
+  --serif:"Songti SC","STSong","SimSun",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --mono:"Cascadia Code",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.78}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.92em;background:#f0ece1;padding:1px 4px;border-radius:3px}
+::selection{background:#dbe7ee}
+
+.shell{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1460px;margin:0 auto}
+.side{position:sticky;top:0;height:100vh;overflow:auto;padding:26px 16px 40px;border-right:1px solid var(--line);background:rgba(255,253,248,.64)}
+.main{padding-bottom:100px;min-width:0}
+.inner{max-width:1040px;margin:0 auto;padding:34px 40px 0}
+
+.side .mark{font-family:var(--serif);font-size:20px;line-height:1.35}
+.side .mark small{display:block;font-family:var(--sans);font-size:10.5px;color:var(--muted);letter-spacing:.16em;margin-top:6px}
+.side-search{margin:16px 0 8px}
+.side-search input{width:100%;border:1px solid var(--line2);background:var(--card);border-radius:7px;padding:7px 10px;font-size:12.5px;outline:none}
+.side-search input:focus{border-color:var(--accent)}
+.side-search .hint{font-size:11px;color:var(--muted);margin-top:5px}
+.toc{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
+.toc a{display:flex;gap:8px;align-items:baseline;text-decoration:none;color:#3e3b34;padding:7px 4px;border-bottom:1px dotted #e6e0d2;font-size:12.8px}
+.toc a:hover,.toc a.active{color:var(--accent);font-weight:700}
+.toc .num{font-family:var(--mono);font-size:10.5px;color:var(--muted);min-width:20px}
+.side-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}
+.btn{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+
+.hero{position:relative;padding:38px 0 28px;border-bottom:1px solid var(--line)}
+.kicker{font-size:11px;letter-spacing:.18em;color:var(--copper);font-weight:700}
+h1{font-family:var(--serif);font-size:38px;line-height:1.28;margin:9px 0 10px}
+.lede{max-width:800px;color:#4c483f;margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:12px}
+.fact b{font-family:var(--mono);font-size:13px;margin-right:4px;color:var(--accent2)}
+.stamp{position:absolute;right:4px;top:30px;transform:rotate(-6deg);border:2px solid var(--seal);color:var(--seal);border-radius:8px;padding:8px 12px;font-family:var(--serif);font-size:16px;line-height:1.25;letter-spacing:.1em;text-align:center;opacity:.85}
+.note{font-size:12.5px;color:var(--muted)}
+
+section{margin-top:36px;scroll-margin-top:16px}
+.sec-head{display:flex;align-items:baseline;gap:11px;border-bottom:2px solid var(--ink);padding-bottom:7px;margin-bottom:14px}
+.sec-no{font-family:var(--mono);font-size:11.5px;color:var(--copper);letter-spacing:.06em}
+h2{font-family:var(--serif);font-size:25px;margin:0;line-height:1.35}
+h3{font-size:16.5px;margin:24px 0 8px}
+h4{font-size:14.5px;margin:14px 0 5px}
+p{margin:7px 0}
+ul,ol{margin:7px 0;padding-left:21px}
+li{margin:4px 0}
+.sec-sub{color:var(--muted);font-size:13px;margin:-4px 0 16px}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.grid2>*{min-width:0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:980px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+  .inner{padding:22px 17px 0}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .stamp{display:none}
+  h1{font-size:29px}
+}
+
+.callout{border-left:3px solid var(--accent);background:var(--blue-soft);padding:9px 13px;border-radius:0 7px 7px 0;margin:11px 0;font-size:13.6px}
+.callout.green{border-left-color:var(--green);background:var(--green-soft)}
+.callout.gold{border-left-color:var(--gold);background:var(--gold-soft)}
+.callout.red{border-left-color:var(--seal);background:var(--red-soft)}
+.callout b{color:var(--ink)}
+
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.2px;background:var(--card)}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f3efe4;font-size:12.5px}
+tr:nth-child(even) td{background:#fdfbf6}
+td code{font-size:11.8px}
+
+pre{position:relative;background:#23241f;color:#eee9da;border-radius:8px;padding:13px 14px;overflow:auto;font-size:12px;line-height:1.65;margin:9px 0;max-width:100%;min-width:0}
+pre code{background:none;padding:0;color:inherit;font-size:inherit}
+pre .c{color:#9aa08d}
+.copy{position:absolute;right:7px;top:7px;border:1px solid #56584f;background:#2f302b;color:#d8d3c6;font-size:10.5px;border-radius:4px;padding:2px 7px;cursor:pointer}
+.copy:hover{border-color:#c9a24b;color:#f3d79a}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 16px;margin:9px 0}
+.card h4{margin:0 0 5px}
+.card .one{font-weight:700;color:var(--accent2);font-size:14px;margin:4px 0 6px}
+.card .where{font-size:12.6px;color:#4b5b63;background:var(--blue-soft);border-radius:5px;padding:5px 8px;margin-top:7px}
+
+.pipeline{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:13px 15px;font-family:var(--mono);font-size:12.2px;line-height:2.05;overflow:auto}
+.pipeline b{color:var(--copper)}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0}
+.flow .box{flex:1 1 150px;min-width:140px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.6px}
+.flow .box b{display:block;color:var(--accent2);font-size:12.8px;margin-bottom:3px}
+.flow .arrow{align-self:center;color:var(--copper);font-family:var(--mono);font-size:15px}
+@media(max-width:760px){.flow .arrow{display:none}.flow .box{flex:1 1 100%}}
+
+.diagram{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:10px;overflow:auto;max-width:100%;min-width:0}
+.diagram svg{display:block;min-width:820px;width:100%;height:auto;max-width:100%}
+.diagram .cap{font-size:12px;color:var(--muted);padding:4px 6px 2px}
+
+.tb{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:13px 15px;margin:10px 0}
+.tb-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:11px;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.tb-tab{border:1px solid var(--line2);background:#fbf8f0;color:#3d3a33;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer}
+.tb-tab .n{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:4px}
+.tb-tab:hover{border-color:var(--accent)}
+.tb-tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.tb-tab.active .n{color:#d7e4ea}
+.tb-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:8px}
+.tb-title{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--accent2)}
+.tb-count{font-size:11.5px;color:var(--muted);background:var(--blue-soft);border-radius:99px;padding:2px 8px}
+.tb-purpose{font-size:13px;color:#4c483f}
+.tb-note{font-size:12.2px;color:var(--muted);margin:6px 0 10px}
+.tb-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:12px}
+.tb-grid > div{min-width:0;overflow-x:auto}
+.tb-grid h4{margin:0 0 5px;font-size:12.5px;color:var(--muted);font-weight:700;letter-spacing:.03em}
+.tb-grid table{margin:0;font-size:12px}
+.tb-grid th,.tb-grid td{padding:5px 7px}
+.tb-grid code{font-size:11.2px}
+.tb-sample td{max-width:220px;overflow-wrap:anywhere}
+.tb-null{color:#a39c8d;font-style:italic}
+@media(max-width:900px){.tb-grid{grid-template-columns:1fr}}
+
+details.qa{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 13px;margin:7px 0}
+details.qa summary{cursor:pointer;font-weight:700;font-size:13.8px}
+details.qa .ans{font-size:13.5px;color:#3d3a33;margin-top:7px;border-top:1px dashed var(--line);padding-top:7px}
+details.qa[open]{border-color:var(--accent)}
+
+.foot{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.rel-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.rel-links a{font-size:12.5px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px;text-decoration:none}
+.rel-links a:hover{border-color:var(--accent)}
+
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:10.3pt}
+  .shell{display:block;max-width:none}
+  .side,.copy,.side-actions,.side-search,.no-print{display:none!important}
+  .inner{padding:0;max-width:none}
+  .hero{padding-top:0}
+  h1{font-size:23pt}
+  section{margin-top:16pt}
+  .card,.callout,pre,table,details.qa,.flow .box,.diagram{break-inside:avoid}
+  pre{background:#f6f6f2;color:#111;border:1px solid #ccc}
+  pre .c{color:#333}
+  a{color:#111;text-decoration:none}
+  .stamp{display:block;right:0;top:8pt}
+  details.qa .ans{display:block!important}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<aside class="side">
+  <div class="mark">项目说明书<small>SEEKDB · 题目二 · 技术细节</small></div>
+
+  <div class="side-search">
+    <input id="filter" type="search" placeholder="搜模块，如 事务 / BM25 / 权限">
+    <div class="hint" id="filterHint">输入关键词过滤卡片</div>
+  </div>
+
+  <ul class="toc">
+    <li><a href="#s0"><span class="num">00</span>60 秒看懂</a></li>
+    <li><a href="#s1"><span class="num">01</span>需求与角色</a></li>
+    <li><a href="#s3"><span class="num">03</span>数据模型</a></li>
+    <li><a href="#s4"><span class="num">04</span>核心流程</a></li>
+    <li><a href="#s5"><span class="num">05</span>权限设计</a></li>
+    <li><a href="#s6"><span class="num">06</span>RAG 检索</a></li>
+    <li><a href="#s7"><span class="num">07</span>检索评测</a></li>
+    <li><a href="#s8"><span class="num">08</span>学情分析</a></li>
+    <li><a href="#s9"><span class="num">09</span>关键代码片段</a></li>
+    <li><a href="#s10"><span class="num">10</span>设计边界</a></li>
+    <li><a href="#s11"><span class="num">11</span>验收路线</a></li>
+    <li><a href="#s12"><span class="num">12</span>常见追问</a></li>
+  </ul>
+
+  <div class="side-actions">
+    <button class="btn" onclick="window.print()">打印 / 存 PDF</button>
+  </div>
+</aside>
+
+<main class="main">
+<div class="inner">
+
+<header class="hero">
+  <div class="kicker">PROJECT DOSSIER · 题目二</div>
+  <h1>SeekDB 智能课程管理<br>与学习知识库系统</h1>
+  <p class="lede">
+    一句话：在真实的课程、选课、资料、笔记业务之上，叠加一个“权限先于检索”的 RAG 知识库。
+    这份文档解释它为什么这样设计、数据怎么流、每个验收点对应哪段代码，以及哪些地方可以坦白说不足。
+  </p>
+  <div class="facts">
+    <span class="fact"><b>14</b>张表 + 3 视图</span>
+    <span class="fact"><b>12</b>门课程</span>
+    <span class="fact"><b>20</b>份资料</span>
+    <span class="fact"><b>13</b>条笔记</span>
+    <span class="fact"><b>40</b>题评测</span>
+    <span class="fact"><b>7</b>个验收点</span>
+  </div>
+  <div class="stamp">题目二<br>技术说明</div>
+</header>
+
+<!-- ================= 00 ================= -->
+<section id="s0">
+  <div class="sec-head"><span class="sec-no">00</span><h2>60 秒看懂这个项目</h2></div>
+
+  <div class="grid3">
+    <div class="card" data-search="业务 课程 选课 资料 笔记">
+      <h4>业务主体</h4>
+      <p class="one">课程 + 选课 + 资料 + 笔记</p>
+      <p>教师开课、上传公共资料、查看名单和学情；学生选课、退课、上传私有学习资料、写笔记。所有操作都落到关系表。</p>
+      <div class="where">不是“聊天框套壳”，问答只读取这些业务数据。</div>
+    </div>
+    <div class="card" data-search="数据库 事务 权限 索引">
+      <h4>数据库能力</h4>
+      <p class="one">约束 + 事务 + 索引 + 权限 SQL</p>
+      <p>主外键、UNIQUE、CHECK 写进 DDL；选课用事务；权限过滤下推到检索 SQL 的 WHERE。</p>
+      <div class="where">验收重点仍然在数据库设计与应用开发。</div>
+    </div>
+    <div class="card" data-search="RAG 向量 BM25 引用">
+      <h4>智能增强</h4>
+      <p class="one">门控混合检索 + 可溯源引用</p>
+      <p>资料/笔记切块入索引；关键词置信度高走 BM25，否则走向量；回答带引用，可回原文。</p>
+      <div class="where">SeekDB 的向量能力是业务数据之上的扩展。</div>
+    </div>
+  </div>
+
+  <div class="callout green">
+    <b>三个最值得讲的差异点：</b>
+    ① 权限在检索候选阶段用 SQL 隔离，不靠 prompt；
+    ② 选课事务 + 行锁 + 容量/学分双校验，异常回滚且不超卖；
+    ③ 检索不是“感觉准”，有 40 题评测和 4 种策略对照。
+  </div>
+
+  <div class="rel-links">
+    <a href="验收演示手册.html">验收演示手册（照读稿）</a>
+    <a href="验收前置知识.html">验收前置知识（概念速查）</a>
+    <a href="project2/er_diagram.md">ER 图源文件</a>
+  </div>
+</section>
+
+<!-- ================= 01 ================= -->
+<section id="s1">
+  <div class="sec-head"><span class="sec-no">01</span><h2>需求、角色与业务闭环</h2></div>
+  <p class="sec-sub">先讲“谁用、用来干什么”，再讲技术实现。</p>
+
+  <div class="grid2">
+    <div class="card" data-search="教师 角色 开课 资料 名单 学情">
+      <h4>教师</h4>
+      <p class="one">开课、管公共资料、看名单与学情</p>
+      <ul>
+        <li>新建/编辑/关闭自己教的课程</li>
+        <li>上传、修改、删除课程公共资料（PDF/DOCX/TXT/MD）</li>
+        <li>查看选课名单，页面每 5 秒自动刷新</li>
+        <li>学情分析：高频问题、零引用资料、课程覆盖率</li>
+      </ul>
+      <div class="where">只能操作自己的课程和其中的公共资料；学生私有学习资料与笔记不可见。</div>
+    </div>
+
+    <div class="card" data-search="学生 角色 选课 退课 私有资料 笔记 问答">
+      <h4>学生</h4>
+      <p class="one">选课、读公共资料、积累私有内容、问知识库</p>
+      <ul>
+        <li>按课程名/教师/学期/学分筛选并选课</li>
+        <li>容量满、重复选课、同学期学分超限会被拦截</li>
+        <li>上传私有学习资料、撰写和编辑笔记，仅本人可见</li>
+        <li>基于“已选课程公共资料 + 自己的私有学习资料 + 自己的笔记”提问</li>
+      </ul>
+      <div class="where">不能看其他学生的私有资料或笔记；越权引用返回 404。</div>
+    </div>
+  </div>
+
+  <h3>1.1 一个完整闭环</h3>
+  <div class="flow">
+    <div class="box"><b>教师建课</b>课程表新增记录，容量/学分/学期</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>学生选课</b>enrollment 新增有效记录，容量 + 学分实时校验</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>教师上传公共资料</b>teacher_material 落库，触发切块与索引</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>学生积累私有内容</b>上传学习资料 / 写笔记，student_material / student_note 落库，仅本人可见</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>学生提问</b>权限内混合检索 → 回答 + 引用</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>教师看学情</b>qa_log / qa_citation 聚合</div>
+  </div>
+
+  <div class="callout">
+    <b>为什么这个闭环重要：</b>RAG 的语料不是提前准备的静态文档，而是教师公共课件、学生私有学习资料和学生笔记；这些内容会被新增、修改、删除，并直接影响后续检索。
+    这正好对应验收要求里的“智能功能与业务数据紧密结合”。
+  </div>
+</section>
+
+<!-- ================= 02 系统架构（后端工程细节，与数据库主线无关，已删除） ================= -->
+
+<!-- ================= 03 ================= -->
+<section id="s3">
+  <div class="sec-head"><span class="sec-no">03</span><h2>数据模型：14 张表 + 3 视图怎么组织</h2></div>
+  <p class="sec-sub">业务表按 3NF 思路；检索表有意保留冗余，换取一条 SQL 完成权限过滤。</p>
+
+  <h3>3.1 先把表和数据摆出来</h3>
+  <p>先不看图，先看库里真实长什么样。但在看数据之前，先把字段名翻译成中文——每个英文单词是什么意思、起什么作用。</p>
+
+  <h4>通用字段（多张表都有）</h4>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>作用</th></tr>
+    <tr><td><code>xxx_id</code></td><td>编号</td><td>主键，唯一标识一行（如 course_id=课程编号）</td></tr>
+    <tr><td><code>created_at</code></td><td>创建时间</td><td>这行数据什么时候插入的</td></tr>
+    <tr><td><code>updated_at</code></td><td>更新时间</td><td>这行数据最后什么时候改的</td></tr>
+    <tr><td><code>status</code></td><td>状态</td><td>active=有效，deleted=已删除，dropped=已退课</td></tr>
+  </table>
+
+  <h4>account / student / teacher 三张表（账号：超类 + 两个子类）</h4>
+  <table>
+    <tr><th>表 / 字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><b>account</b></td><td>账户（超类）</td><td>所有能登录的人都在这张表，登录只查它</td></tr>
+    <tr><td><code>username</code></td><td>登录名（学号/工号）</td><td>主键，学号和工号在这张表里天然不重名</td></tr>
+    <tr><td><code>real_name</code></td><td>真实姓名</td><td>允许重名</td></tr>
+    <tr><td><code>role</code></td><td>角色</td><td>teacher=教师，student=学生</td></tr>
+    <tr><td><code>password_hash</code></td><td>密码哈希</td><td>不是明文，是加密后的值</td></tr>
+    <tr><td><code>email</code></td><td>邮箱</td><td>可选</td></tr>
+    <tr><td><b>student</b></td><td>学生（子类）</td><td>主键 username 同时是指向 account 的外键，和 account 一对一</td></tr>
+    <tr><td><code>major / grade</code></td><td>专业 / 年级</td><td>只有学生才有的属性</td></tr>
+    <tr><td><code>total_credits</code></td><td><b>累计已选学分</b></td><td>学生专有字段，选课/退课事务里同步加减</td></tr>
+    <tr><td><b>teacher</b></td><td>教师（子类）</td><td>主键 username 同时是指向 account 的外键</td></tr>
+    <tr><td><code>title / department</code></td><td>职称 / 院系</td><td>只有教师才有的属性</td></tr>
+  </table>
+  <div class="callout">
+    <b>为什么用 username（学号/工号）当主键？</b><br>
+    学号/工号具有业务含义且通常不变，直接作为主键更直观，符合数据库课程"自然键"的教学实践。
+    同时避免了代理键带来的额外字段，外键引用时直接关联学号/工号，查询更直观。
+  </div>
+  <div class="callout">
+    <b>为什么拆成 account + student + teacher，而不是一张 user 表？</b><br>
+    因为有些属性只属于一类人：学生有"累计总学分"，教师有"职称"。全塞一张表里，另一类人那一列就永远是空。
+    拆成超类-子类后，公共属性只存一份，专有属性各归各位。<br>
+    <b>为什么不是学生、老师两张完全独立的表？</b>那样登录要先猜对方是哪类人、查两次；
+    更麻烦的是"学号 202700130101 的学生"和"工号 202700130101 的教师"可能同时存在，
+    数据库没法给两张表加"合起来不能重名"的约束。有了 account 这一张主表，唯一性由主键天然保证。
+  </div>
+
+  <h4>course 表（课程）</h4>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>course_id</code></td><td>课程编号</td><td>主键</td></tr>
+    <tr><td><code>name</code></td><td>课程名称</td><td>如"数据库原理"</td></tr>
+    <tr><td><code>teacher_id</code></td><td>授课教师编号</td><td>外键，指向 teacher 表（一定是教师）</td></tr>
+    <tr><td><code>capacity</code></td><td>容量</td><td>最多招多少人</td></tr>
+    <tr><td><code>credits</code></td><td>学分</td><td>如 3.5</td></tr>
+    <tr><td><code>semester</code></td><td>学期</td><td>如"2026-2027-1"</td></tr>
+  </table>
+
+  <h4>enrollment 表（选课记录）</h4>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>enrollment_id</code></td><td>选课记录编号</td><td>主键</td></tr>
+    <tr><td><code>student_id</code></td><td>学生编号</td><td>外键，指向 student 表（一定是学生）</td></tr>
+    <tr><td><code>course_id</code></td><td>课程编号</td><td>外键，指向 course 表</td></tr>
+    <tr><td><code>status</code></td><td>选课状态</td><td>active=在修，dropped=已退课</td></tr>
+    <tr><td><code>enrolled_at</code></td><td>选课时间</td><td>什么时候选的</td></tr>
+    <tr><td><code>dropped_at</code></td><td>退课时间</td><td>什么时候退的（没退为空）</td></tr>
+  </table>
+
+  <h4>teacher_material / student_material 两张表（资料，按角色分表）</h4>
+  <p>原来资料只有一张 <code>material</code> 表，靠 <code>visibility</code> 列区分公开还是私有。现在拆成两张：</p>
+  <table>
+    <tr><th>表名</th><th>装什么</th><th>谁能看</th></tr>
+    <tr><td><code>teacher_material</code></td><td>教师上传的课程公共资料</td><td>授课教师 + 已选该课的学生</td></tr>
+    <tr><td><code>student_material</code></td><td>学生上传的私有学习资料</td><td>只有上传者本人</td></tr>
+  </table>
+  <p>两张表字段基本相同（下面是公共字段说明），差别在 <code>uploader_id</code> 的外键指向：</p>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>material_id</code></td><td>资料编号</td><td>主键，自增（两张表各自编号，所以页面上要靠"哪张表"来区分）</td></tr>
+    <tr><td><code>course_id</code></td><td>所属课程</td><td>外键 → course，这份资料挂在哪门课下</td></tr>
+    <tr><td><code>uploader_id</code></td><td>上传者</td><td>teacher_material 里指向 <b>teacher</b>，且必须是该课授课教师；student_material 里指向 <b>student</b>，且必须已选该课</td></tr>
+    <tr><td><code>title</code></td><td>标题</td><td>资料标题，如"第1章-引言"</td></tr>
+    <tr><td><code>description</code></td><td>描述</td><td>可选，资料简介</td></tr>
+    <tr><td><code>file_path</code></td><td>文件路径</td><td>上传文件在服务器上的存储位置</td></tr>
+    <tr><td><code>file_type</code></td><td>文件类型</td><td>pdf / docx / txt / md 等</td></tr>
+    <tr><td><code>file_size</code></td><td>文件大小</td><td>字节，CHECK 限制 0 ~ 50MB</td></tr>
+    <tr><td><code>status</code></td><td>状态</td><td>active=有效；deleted=已软删除（不物理删行）</td></tr>
+    <tr><td><code>deleted_at</code></td><td>删除时间</td><td>软删除时写入，未删为空</td></tr>
+    <tr><td><code>created_at</code></td><td>创建时间</td><td>什么时候上传的</td></tr>
+    <tr><td><code>updated_at</code></td><td>更新时间</td><td>最后修改元数据的时间</td></tr>
+  </table>
+  <div class="callout">
+    <b>为什么要把 visibility 列去掉、改成分两张表？</b><br>
+    原来"公开还是私有"是一列可以被人写进去的值，理论上能出现"学生上传的资料却标成公开"这种矛盾状态。
+    拆表之后，公开/私有由<b>数据落在哪张表</b>决定——教师资料表里根本不可能出现私有记录，
+    这类非法状态在结构上就不存在了，比靠代码小心维护更可靠。
+  </div>
+
+  <h4>student_note / teacher_note 两张表（笔记，同样按角色分表）</h4>
+  <table>
+    <tr><th>表名</th><th>装什么</th><th>归属字段</th></tr>
+    <tr><td><code>student_note</code></td><td>学生写的课程笔记</td><td><code>student_id</code> → student</td></tr>
+    <tr><td><code>teacher_note</code></td><td>教师写的备课笔记</td><td><code>teacher_id</code> → teacher</td></tr>
+  </table>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>note_id</code></td><td>笔记编号</td><td>主键，自增</td></tr>
+    <tr><td><code>student_id / teacher_id</code></td><td>作者</td><td>外键 → student / teacher；删账号时级联删除笔记</td></tr>
+    <tr><td><code>course_id</code></td><td>所属课程</td><td>外键 → course，笔记归在哪门课下</td></tr>
+    <tr><td><code>title</code></td><td>笔记标题</td><td>如"关系代数笔记"</td></tr>
+    <tr><td><code>content</code></td><td>笔记正文</td><td>笔记内容，仅本人可见</td></tr>
+    <tr><td><code>created_at</code></td><td>创建时间</td><td>什么时候写的</td></tr>
+    <tr><td><code>updated_at</code></td><td>更新时间</td><td>最后修改时间</td></tr>
+  </table>
+
+  <h4>doc_chunk 表（检索片段）</h4>
+  <p>这是 RAG 的地基：把一份资料或一篇笔记按约 100 字切成多个片段，每片段存一行，带向量和权限列。</p>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>chunk_id</code></td><td>片段编号</td><td>主键，自增</td></tr>
+    <tr><td><code>source_type</code></td><td>来源类型</td><td>四个取值，对应四张来源表：teacher_material / student_material / student_note / teacher_note</td></tr>
+    <tr><td><code>source_id</code></td><td>来源编号</td><td>对应那张来源表的主键，用于回原文</td></tr>
+    <tr><td><code>owner_id</code></td><td>所有者</td><td><b>冗余</b>：复制自 uploader_id / student_id / teacher_id，权限过滤不用再 JOIN</td></tr>
+    <tr><td><code>course_id</code></td><td>所属课程</td><td><b>冗余</b>：复制自来源课程，权限过滤直接用</td></tr>
+    <tr><td><code>visibility</code></td><td>可见性</td><td><b>冗余</b>：教师资料写 course，学生资料与两类笔记写 private</td></tr>
+    <tr><td><code>chunk_index</code></td><td>片段序号</td><td>同一份来源内的第几块（从 0 开始）</td></tr>
+    <tr><td><code>content</code></td><td>片段正文</td><td>切块后的文本</td></tr>
+    <tr><td><code>embedding</code></td><td>向量</td><td>VECTOR(384)，片段的语义向量，用于相似度检索</td></tr>
+    <tr><td><code>created_at</code></td><td>创建时间</td><td>什么时候入的索引</td></tr>
+    <tr><td><code>UNIQUE</code></td><td>唯一约束</td><td>(source_type, source_id, chunk_index)，防止同一块重复入索引</td></tr>
+  </table>
+  <div class="callout">
+    <b>为什么 owner_id / course_id / visibility 要冗余存一份？</b>
+    这样权限过滤（"我选的课公开资料 + 我的私有学习资料/笔记"）和向量排序可以写在<b>同一条 SQL</b> 里完成；
+    否则每次检索都要 JOIN 四张来源表才能判断权限。代价是资料/笔记变更时要重建这些 chunk。
+    <br><b>拆表之后还多了一个好处：</b><code>source_type</code> 的四个取值和四张表一一对应，
+    重建索引、判断来源是否还在、回溯引用原文，都只要按 <code>source_type</code> 选表就行，
+    不用再额外判断"这条资料是教师传的还是学生传的"。
+  </div>
+
+  <p>现在字段名都认识了，再看数据表格：</p>
+  <table>
+    <tr><th>表</th><th>一行真实数据</th><th>解决什么</th></tr>
+    <tr><td><code>account</code></td><td><code>username=T1001 · real_name=刘博 · role=teacher</code></td><td>教师和学生账号（学号/工号唯一，姓名可重名）</td></tr>
+    <tr><td><code>student</code></td><td><code>username=202700130101 · major=计算机科学与技术 · total_credits=17.5</code></td><td>学生专有属性，累计学分随选课/退课同步</td></tr>
+    <tr><td><code>course</code></td><td><code>course_id=1 · name=数据库原理 · capacity=9 · credits=3.5</code></td><td>一门课：谁教、招多少人、几学分</td></tr>
+    <tr><td><code>enrollment</code></td><td><code>enrollment_id=2 · student_id='202700130102' · course_id=1 · status=active</code></td><td>谁选了哪门课；退课只改状态，不删记录</td></tr>
+    <tr><td><code>teacher_material</code></td><td><code>material_id=1 · course_id=1 · uploader_id='T1001' · title=第1章-引言</code></td><td>教师公共资料</td></tr>
+    <tr><td><code>student_note</code></td><td><code>note_id=4 · student_id='202700130102' · course_id=1 · title=关系代数笔记</code></td><td>学生私有笔记</td></tr>
+    <tr><td><code>doc_chunk</code></td><td><code>chunk_id=2000240 · source_type=teacher_material · source_id=1 · chunk_index=0</code></td><td>RAG 检索用，权限列直接写在片段上</td></tr>
+  </table>
+  <h4>chunk_term 表（倒排词项）</h4>
+  <p>BM25 关键词检索的地基：记录"哪个词出现在哪个片段、出现几次"，查词时不用扫描所有片段正文。</p>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>chunk_id</code></td><td>片段编号</td><td>外键 → doc_chunk，片段删了它也级联删（不留脏词）</td></tr>
+    <tr><td><code>term</code></td><td>词项</td><td>中文按二元组切（如"数据库"→"数据""据库"），英文/数字按词</td></tr>
+    <tr><td><code>tf</code></td><td>词频</td><td>该词在该片段里出现的次数，默认 1</td></tr>
+    <tr><td><code>PRIMARY KEY</code></td><td>主键</td><td>(chunk_id, term)，同片段同词只记一条</td></tr>
+  </table>
+
+  <h4>qa_log 表（问答日志）</h4>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>qa_id</code></td><td>问答编号</td><td>主键，自增</td></tr>
+    <tr><td><code>asker_id</code></td><td>提问人</td><td>外键 → account（超类），因为教师和学生都会提问</td></tr>
+    <tr><td><code>question</code></td><td>问题</td><td>学生提问的原文</td></tr>
+    <tr><td><code>answer</code></td><td>回答</td><td>系统生成的回答（LLM 生成，或无 Key 时的抽取式摘要）</td></tr>
+    <tr><td><code>created_at</code></td><td>提问时间</td><td>什么时候问的</td></tr>
+  </table>
+
+  <h4>qa_citation 表（引用快照）</h4>
+  <p>记录某次回答引用了哪份资料/笔记的哪个片段。这样回答可以"点开看原文"，也方便审计。</p>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>qa_id</code></td><td>所属问答</td><td>外键 → qa_log，问答删了引用也级联删</td></tr>
+    <tr><td><code>source_type</code></td><td>来源类型</td><td>teacher_material / student_material / student_note / teacher_note</td></tr>
+    <tr><td><code>source_id</code></td><td>来源编号</td><td>对应来源表的主键</td></tr>
+    <tr><td><code>chunk_index</code></td><td>片段序号</td><td>来源内第几块</td></tr>
+    <tr><td><code>chunk_id</code></td><td>当时的片段编号</td><td>软关联（可空）；重建索引后会变，所以不作为主锚点</td></tr>
+    <tr><td><code>content_snippet</code></td><td>引用片段快照</td><td>当时命中的文本，重建索引后原文页仍能展示</td></tr>
+    <tr><td><code>PRIMARY KEY</code></td><td>主键</td><td>(qa_id, source_type, source_id, chunk_index)，同回答同来源同片段只记一次</td></tr>
+  </table>
+  <div class="callout">
+    <b>为什么不直接外键 chunk_id？</b>重建索引或编辑笔记会删掉旧 chunk 再插新的，<code>chunk_id</code> 会变。
+    用 <code>source_type + source_id + chunk_index</code> 这个<b>稳定锚点</b>，历史引用才不会因为重建索引而丢失。
+  </div>
+
+  <h4>三个视图（不存数据，是查询封装）</h4>
+  <table>
+    <tr><th>视图</th><th>中文意思</th><th>说明 / 主要字段</th></tr>
+    <tr><td><code>v_course_stats</code></td><td>课程容量统计视图</td><td>course LEFT JOIN enrollment 按课程分组；字段有 course_id、name、teacher_id、semester、credits、capacity、<b>enrolled</b>（已选人数 = COUNT）、<b>remaining</b>（剩余名额 = capacity − enrolled）。已选 0 人的课也会出现。</td></tr>
+    <tr><td><code>v_material_stats</code></td><td>资料分类统计视图</td><td>teacher_material JOIN course，只统计 status='active'，按课程 + 文件类型分组；字段有 course_id、course_name、file_type、<b>cnt</b>（该类型资料份数）、<b>total_size</b>（总字节数）。</td></tr>
+    <tr><td><code>v_student_credits</code></td><td><b>学分缓存对账视图</b></td><td>student LEFT JOIN enrollment LEFT JOIN course；字段有 username、real_name、<b>cached_total</b>（student 表里存的累计学分）、<b>recomputed_total</b>（从选课记录现算的学分）。两个值必须永远相等，不等就说明某次选课/退课漏了维护缓存。</td></tr>
+  </table>
+  <div class="callout">
+    <b>先看懂三条线：</b>① 课程表的"授课教师"字段指向教师表（谁教）；
+    ② 选课表的"学生"和"课程"字段分别指向学生表和课程表（谁选了什么）；
+    ③ 四张资料/笔记表的"课程"字段都指向课程表（挂在哪门课）。
+    后面 ER 图上的每条边，都能在这张表里找到对应字段。
+  </div>
+
+  <h3>3.2 再看关系：Chen 式 ER 图</h3>
+  <p>先看文字，再看图。下面用大白话把图里的每个方块、菱形、椭圆讲清楚。</p>
+
+  <h4>5 个实体（矩形）</h4>
+  <table>
+    <tr><th>实体</th><th>说明</th><th>主键</th></tr>
+    <tr><td><b>账户 account</b></td><td>能登录的人；属性有工号/学号、姓名、角色。下面再分出学生 student、教师 teacher 两个子类</td><td>username</td></tr>
+    <tr><td><b>课程 course</b></td><td>一门课；属性有名称、容量、学分、学期</td><td>course_id</td></tr>
+    <tr><td><b>资料 teacher_material / student_material</b></td><td>教师公共资料与学生私有资料两张表；属性有标题、文件类型</td><td>material_id</td></tr>
+    <tr><td><b>笔记 student_note / teacher_note</b></td><td>学生笔记与教师备课笔记两张表；属性有标题、内容、所属课程</td><td>note_id</td></tr>
+    <tr><td><b>问答 qa_log</b></td><td>提问和回答；属性有问题、回答、时间</td><td>qa_id</td></tr>
+  </table>
+  <div class="callout">
+    <b>学生/教师这种"一类人里的两种"在 ER 里怎么画？</b>用 <b>ISA（is-a，继承）</b>：
+    account 是父实体，student / teacher 是子实体，子实体继承父实体的主键，再补自己的专有属性
+    （学生：专业、年级、累计学分；教师：职称、院系）。落到关系表就是"子表主键同时是指向父表的外键"，
+    也就是本项目 <code>student.username → account.username</code> 这条约束。
+  </div>
+
+  <h4>5 个联系（菱形）</h4>
+  <table>
+    <tr><th>联系</th><th>说明</th><th>基数</th></tr>
+    <tr><td><b>任教</b></td><td>一个教师教多门课，一门课只有一个教师</td><td>1 : N</td></tr>
+    <tr><td><b>选课</b></td><td>一个学生选多门课，一门课被多个学生选</td><td>M : N</td></tr>
+    <tr><td><b>包含</b></td><td>一门课有多份资料，一份资料只属于一门课</td><td>1 : N</td></tr>
+    <tr><td><b>归属</b></td><td>一门课有多篇笔记，一篇笔记只属于一门课</td><td>1 : N</td></tr>
+    <tr><td><b>提问</b></td><td>一个学生提多个问题，一个问题只属于一个学生</td><td>1 : N</td></tr>
+  </table>
+
+  <h4>图上的符号</h4>
+  <ul>
+    <li><b>矩形</b> = 实体（就是上面 5 个"东西"）</li>
+    <li><b>菱形</b> = 联系（实体之间的关系）</li>
+    <li><b>椭圆</b> = 属性（实体的字段，主键加下划线）</li>
+    <li><b>1 / N / M</b> = 基数（1 对多、多对多）</li>
+    <li><b>M:N 选课</b>：学生选课时，会生成一条选课记录，记录"谁、选了哪门课、什么时候选的、现在是否有效"</li>
+  </ul>
+
+  <p>现在再看这张图，应该能对上了：</p>
+  <div class="diagram">
+    <svg viewBox="0 0 1100 660" role="img" aria-label="Chen 式实体关系图">
+      <defs>
+        <style>
+          .ent{fill:#fffdf8;stroke:#2f4f5f;stroke-width:1.6}
+          .entT{font:700 13px "Microsoft YaHei",sans-serif;fill:#1c1b18}
+          .relS{fill:#f7f0dd;stroke:#a2603a;stroke-width:1.6}
+          .relT{font:700 12px "Microsoft YaHei",sans-serif;fill:#8f4e2d}
+          .attr{fill:#fffdf8;stroke:#8f742c;stroke-width:1.1}
+          .attrT{font:11px "Cascadia Code",Consolas,monospace;fill:#6b665c}
+          .lk{stroke:#6b665c;stroke-width:1.2;fill:none}
+          .card{font:700 12px "Microsoft YaHei",sans-serif;fill:#2f4f5f}
+          .capT{font:11px "Microsoft YaHei",sans-serif;fill:#8f4e2d}
+        </style>
+      </defs>
+
+      <!-- 实体：矩形 -->
+      <rect class="ent" x="60" y="250" width="150" height="60"/>
+      <text class="entT" x="135" y="285" text-anchor="middle">账户 account</text>
+
+      <rect class="ent" x="430" y="250" width="150" height="60"/>
+      <text class="entT" x="505" y="285" text-anchor="middle">课程 course</text>
+
+      <rect class="ent" x="830" y="80" width="160" height="60"/>
+      <text class="entT" x="910" y="112" text-anchor="middle">教师资料</text>
+      <text class="attrT" x="910" y="130" text-anchor="middle">teacher_material</text>
+
+      <rect class="ent" x="830" y="250" width="160" height="60"/>
+      <text class="entT" x="910" y="282" text-anchor="middle">学生笔记</text>
+      <text class="attrT" x="910" y="300" text-anchor="middle">student_note</text>
+
+      <rect class="ent" x="60" y="480" width="150" height="60"/>
+      <text class="entT" x="135" y="515" text-anchor="middle">问答 qa_log</text>
+
+      <!-- 联系：菱形 -->
+      <polygon class="relS" points="300,120 355,150 300,180 245,150"/>
+      <text class="relT" x="300" y="155" text-anchor="middle">任教</text>
+
+      <polygon class="relS" points="300,350 360,382 300,414 240,382"/>
+      <text class="relT" x="300" y="387" text-anchor="middle">选课</text>
+
+      <polygon class="relS" points="690,120 745,150 690,180 635,150"/>
+      <text class="relT" x="690" y="155" text-anchor="middle">包含</text>
+
+      <polygon class="relS" points="690,270 745,300 690,330 635,300"/>
+      <text class="relT" x="690" y="305" text-anchor="middle">归属</text>
+
+      <polygon class="relS" points="135,392 190,420 135,448 80,420"/>
+      <text class="relT" x="135" y="425" text-anchor="middle">提问</text>
+
+      <!-- 连线与基数 -->
+      <path class="lk" d="M135 250 L245 150"/><text class="card" x="170" y="205">1</text>
+      <path class="lk" d="M430 250 L355 150"/><text class="card" x="405" y="205">N</text>
+
+      <path class="lk" d="M105 310 L240 382"/><text class="card" x="158" y="355">M</text>
+      <path class="lk" d="M430 310 L360 382"/><text class="card" x="405" y="355">N</text>
+
+      <path class="lk" d="M580 250 L635 150"/><text class="card" x="590" y="205">1</text>
+      <path class="lk" d="M830 110 L745 150"/><text class="card" x="795" y="118">N</text>
+
+      <path class="lk" d="M580 280 L635 300"/><text class="card" x="600" y="278">1</text>
+      <path class="lk" d="M830 280 L745 300"/><text class="card" x="800" y="278">N</text>
+
+      <path class="lk" d="M135 310 L135 392"/><text class="card" x="145" y="360">1</text>
+      <path class="lk" d="M135 480 L135 448"/><text class="card" x="145" y="470">N</text>
+
+      <!-- 属性：椭圆 -->
+      <ellipse class="attr" cx="65" cy="180" rx="52" ry="18"/>
+      <text class="attrT" x="65" y="184" text-anchor="middle" text-decoration="underline">username</text>
+      <path class="lk" d="M65 198 L70 250"/>
+
+      <ellipse class="attr" cx="455" cy="195" rx="50" ry="18"/>
+      <text class="attrT" x="455" y="199" text-anchor="middle" text-decoration="underline">course_id</text>
+      <path class="lk" d="M455 213 L470 250"/>
+
+      <ellipse class="attr" cx="550" cy="195" rx="40" ry="18"/>
+      <text class="attrT" x="550" y="199" text-anchor="middle">capacity</text>
+      <path class="lk" d="M550 213 L535 250"/>
+
+      <ellipse class="attr" cx="910" cy="35" rx="55" ry="18"/>
+      <text class="attrT" x="910" y="39" text-anchor="middle" text-decoration="underline">material_id</text>
+      <path class="lk" d="M910 53 L910 80"/>
+
+      <ellipse class="attr" cx="1040" cy="110" rx="52" ry="18"/>
+      <text class="attrT" x="1040" y="114" text-anchor="middle">title</text>
+      <path class="lk" d="M990 110 L988 110"/>
+
+      <ellipse class="attr" cx="910" cy="380" rx="42" ry="18"/>
+      <text class="attrT" x="910" y="384" text-anchor="middle" text-decoration="underline">note_id</text>
+      <path class="lk" d="M910 310 L910 362"/>
+
+      <ellipse class="attr" cx="1045" cy="280" rx="48" ry="18"/>
+      <text class="attrT" x="1045" y="284" text-anchor="middle">content</text>
+      <path class="lk" d="M997 280 L990 280"/>
+
+      <ellipse class="attr" cx="135" cy="590" rx="42" ry="18"/>
+      <text class="attrT" x="135" y="594" text-anchor="middle" text-decoration="underline">qa_id</text>
+      <path class="lk" d="M135 540 L135 572"/>
+
+      <ellipse class="attr" cx="245" cy="455" rx="40" ry="16"/>
+      <text class="attrT" x="245" y="459" text-anchor="middle">status</text>
+      <path class="lk" d="M295 410 L258 439"/>
+
+      <ellipse class="attr" cx="365" cy="455" rx="54" ry="16"/>
+      <text class="attrT" x="365" y="459" text-anchor="middle">enrolled_at</text>
+      <path class="lk" d="M315 410 L345 439"/>
+
+      <!-- 图例 -->
+      <rect x="780" y="495" width="300" height="145" rx="8" fill="#fbf8f0" stroke="#ddd6c7"/>
+      <text class="capT" x="795" y="516">图例（与课件 E-R 符号一致）</text>
+      <rect x="795" y="527" width="42" height="20" fill="#fffdf8" stroke="#2f4f5f" stroke-width="1.4"/>
+      <text x="845" y="542" font-size="11" fill="#3d3a33">实体集（矩形）</text>
+      <polygon points="945,527 970,537 945,547 920,537" fill="#f7f0dd" stroke="#a2603a" stroke-width="1.4"/>
+      <text x="980" y="542" font-size="11" fill="#3d3a33">联系集（菱形）</text>
+      <ellipse cx="816" cy="570" rx="26" ry="11" fill="#fffdf8" stroke="#8f742c"/>
+      <text x="850" y="574" font-size="11" fill="#3d3a33">属性（椭圆，主键加下划线）</text>
+      <text x="795" y="601" font-size="11" fill="#3d3a33">1 / N / M：联系两端的基数</text>
+      <text x="795" y="623" font-size="10.5" fill="#6b665c">资料/笔记的作者联系（上传、撰写）在 3.3 关系中给出，</text>
+      <text x="795" y="637" font-size="10.5" fill="#6b665c">此处不画线以免交叉。</text>
+    </svg>
+    <div class="cap">
+      M:N 落在 <code>enrollment</code> 中间表，并带 <code>status / enrolled_at</code> 两个联系属性；
+      资料和笔记都同时挂课程与作者，索引才有 <code>course_id / owner_id / visibility</code> 三元组。
+    </div>
+  </div>
+
+  <h3>3.3 关系模式：ER 怎么落到 14 张表</h3>
+  <p>规则：<b>M:N 单独成表</b>（选课），<b>1:N 把 1 端主键放到 N 端当外键</b>（任教、包含、归属、提问），
+  <b>ISA 继承用"子表主键 = 父表外键"</b>（account → student / teacher）。</p>
+  <p>这条规则在我们项目里是这样<b>具体实施</b>的，拿图上两条边走一遍：</p>
+  <ul>
+    <li><b>任教（1:N，一个教师教多门课）</b>：把"1 端" <code>teacher</code> 的主键 <code>username</code> 放到"N 端" <code>course</code> 里，变成 <code>course.teacher_id</code> 外键。于是"某门课是谁教的"只要 <code>course JOIN account ON teacher_id=username</code>（姓名存在超类里），不用单独建一张"任教表"。</li>
+    <li><b>选课（M:N，一个学生选多门课、一门课被多个学生选）</b>：两边都放不下对方的主键，所以<b>单独建一张</b> <code>enrollment</code> 表，里面放 <code>student_id</code>（→ student）和 <code>course_id</code>（→ course）两个外键，再带上联系自己的属性 <code>status / enrolled_at / dropped_at</code>。"张查理选了哪些课"就是 <code>enrollment JOIN course WHERE student_id='202700130102'</code>。</li>
+    <li>其余联系同理：<b>包含</b>（1:N）→ <code>teacher_material.course_id</code>；<b>归属</b>（1:N）→ <code>student_note.course_id</code>；<b>提问</b>（1:N）→ <code>qa_log.asker_id</code>。</li>
+  </ul>
+  <table>
+    <tr><th>表</th><th>主键 / 唯一约束</th><th>外键</th></tr>
+    <tr><td><code>account</code></td><td>username（学号/工号，自然主键）</td><td>—</td></tr>
+    <tr><td><code>student</code></td><td>username（与 account 一对一）</td><td>username → account</td></tr>
+    <tr><td><code>teacher</code></td><td>username（与 account 一对一）</td><td>username → account</td></tr>
+    <tr><td><code>course</code></td><td>course_id</td><td>teacher_id → teacher</td></tr>
+    <tr><td><code>enrollment</code></td><td>enrollment_id；UNIQUE(student_id, course_id)</td><td>student_id → student；course_id → course</td></tr>
+    <tr><td><code>enroll_log</code></td><td>log_id（自增，追加式）</td><td>student_id → student；course_id → course</td></tr>
+    <tr><td><code>teacher_material</code></td><td>material_id</td><td>course_id → course；uploader_id → teacher</td></tr>
+    <tr><td><code>student_material</code></td><td>material_id</td><td>course_id → course；uploader_id → student</td></tr>
+    <tr><td><code>student_note</code></td><td>note_id</td><td>student_id → student；course_id → course</td></tr>
+    <tr><td><code>teacher_note</code></td><td>note_id</td><td>teacher_id → teacher；course_id → course</td></tr>
+    <tr><td><code>doc_chunk</code></td><td>chunk_id；UNIQUE(source_type, source_id, chunk_index)</td><td>course_id → course（逻辑）</td></tr>
+    <tr><td><code>chunk_term</code></td><td>(chunk_id, term)</td><td>chunk_id → doc_chunk</td></tr>
+    <tr><td><code>qa_log</code></td><td>qa_id</td><td>asker_id → account</td></tr>
+    <tr><td><code>qa_citation</code></td><td>(qa_id, source_type, source_id, chunk_index)</td><td>qa_id → qa_log</td></tr>
+  </table>
+  <details class="qa"><summary>完整字段定义（含所有列名）</summary>
+    <div class="ans"><pre><code>account(username, password_hash, role, real_name, email, created_at)
+student(username, major, grade, total_credits, created_at)
+teacher(username, title, department, created_at)
+course(course_id, name, teacher_id, capacity, credits, semester, status, created_at)
+enrollment(enrollment_id, student_id, course_id, status, enrolled_at, dropped_at)
+enroll_log(log_id, student_id, course_id, action, action_at, course_name, credits, semester)
+teacher_material(material_id, course_id, uploader_id, title, description, file_path, file_type, file_size, status, ...)
+student_material(material_id, course_id, uploader_id, title, description, file_path, file_type, file_size, status, ...)
+student_note(note_id, student_id, course_id, title, content, created_at, updated_at)
+teacher_note(note_id, teacher_id, course_id, title, content, created_at, updated_at)
+doc_chunk(chunk_id, source_type, source_id, chunk_index, course_id, owner_id, visibility, content, embedding)
+chunk_term(chunk_id, term, tf)
+qa_log(qa_id, asker_id, question, answer, created_at)
+qa_citation(qa_id, source_type, source_id, chunk_index, chunk_id, content_snippet)</code></pre></div>
+  </details>
+  <div class="callout">
+    <b>怎么把图、表、SQL 串起来：</b>先看图上的边（3.2），再看这条边落到了哪个外键（本表），
+    最后用 <code>JOIN</code> 把它连回去。例如「张查理的笔记属于数据库原理」：
+    <code>student_note.student_id → student.username</code>、<code>student_note.course_id → course.course_id</code>。
+    更多真实行可在 3.6 数据表浏览器里点表名查看。
+  </div>
+
+  <div class="callout green">
+    <b>无损连接、保持依赖、BCNF，用大白话讲：</b>
+    <ul>
+      <li><b>无损连接</b>：把大表拆成小表后，用主键/外键 <code>JOIN</code> 回去，得到的行和原来<b>一模一样</b>——不会凭空多出假行，也不会丢信息。我们是按 ER 图的实体/联系一张一张建表的，每条边对应一个外键，所以能精确还原（例如 enrollment JOIN course JOIN account 能拼回"谁、选了什么课、谁教的"）。</li>
+      <li><b>保持依赖</b>：一条业务规则（函数依赖）能在<b>某一张表内</b>就检查出来，不用把好几张表 JOIN 起来才能验证。比如"课程号决定学分"（<code>course_id → credits</code>）只在 <code>course</code> 表里检查，不需要连 enrollment。</li>
+      <li><b>BCNF（通俗版）</b>：一张表里，凡是"由某些字段能决定另一个字段"的规则，决定方都必须是<b>候选键</b>（能唯一标识一行）。业务表（account / student / teacher / course / enrollment / teacher_material / student_material / student_note / teacher_note / qa_log）都满足：主键分别是 username / course_id / enrollment_id …，非主属性都完全依赖主键，没有部分依赖、也没有传递依赖。</li>
+    </ul>
+    <b>两处"例外"都是有意的：</b><br>
+    ① <code>doc_chunk</code> 里 <code>source_type + source_id</code> 就能决定
+    <code>course_id / owner_id / visibility</code>，但它不是 <code>doc_chunk</code> 的超码（超码是 <code>chunk_id</code>），
+    所以严格说存在非超码依赖、<b>不满足 BCNF</b>。这是为了让权限过滤一条 SQL 完成而做的<b>反规范化</b>，
+    一致性靠"资料/笔记一变更就重建对应 chunk"来保证，属于"用空间换检索简单"的刻意取舍。<br>
+    ② <code>student.total_credits</code> 是选课记录聚合出来的<b>派生值</b>，严格范式下不该存在。
+    存它是为了首页和"我的"页面直接读一列，不用每次 SUM；代价是选课/退课必须在同一事务里同步加减，
+    再用 <code>v_student_credits</code> 视图把"存的值"和"算出来的值"并排对账，不一致立刻能查出来。
+  </div>
+
+  <div class="grid2">
+    <div class="card" data-search="qa_citation 稳定锚点 重建索引 引用丢失">
+      <h4>为什么 qa_citation 不直接外键 chunk_id？</h4>
+      <p>重建索引或编辑笔记会删除并重插 chunk，<code>chunk_id</code> 会变。
+        用 <code>source_type + source_id + chunk_index</code> 做稳定锚点，历史引用才不会丢；<code>chunk_id</code> 只作软关联。</p>
+      <div class="where">这是“日志/快照表”和“实时索引表”生命周期不同的典型处理。</div>
+    </div>
+    <div class="card" data-search="反规范化 doc_chunk 冗余 权限 性能">
+      <h4>doc_chunk 为什么保留冗余列？</h4>
+      <p>把 <code>course_id / owner_id / visibility</code> 直接写在 chunk 上，
+        权限过滤与向量排序可以放在同一条 SQL；否则每次检索都要多级 JOIN 业务表。</p>
+      <div class="where">代价是资料/笔记变更时要重建 chunk，收益是检索路径简单且可审计。</div>
+    </div>
+  </div>
+
+  <h3>3.4 核心建表 SQL 与 CRUD 对照</h3>
+  <p>前面的字段表回答“表里有什么”，这里直接给出三张核心关联表的 DDL（数据定义语言），回答“这些表、主外键和约束怎样用 SQL 建出来”。</p>
+  <details class="qa"><summary>展开查看 account / student / course / enrollment 的完整 CREATE TABLE</summary>
+    <div class="ans"><pre><button class="copy" data-copy="ddl-core">复制</button><code id="ddl-core">CREATE TABLE account (
+    username       VARCHAR(50) PRIMARY KEY,
+    password_hash  VARCHAR(255) NOT NULL,
+    role           VARCHAR(20) NOT NULL
+                   CHECK (role IN ('teacher', 'student')),
+    real_name      VARCHAR(50) NOT NULL,
+    email          VARCHAR(100),
+    created_at     DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE student (
+    username      VARCHAR(50) PRIMARY KEY,
+    major         VARCHAR(100),
+    grade         VARCHAR(20),
+    total_credits DECIMAL(5,1) NOT NULL DEFAULT 0,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (username) REFERENCES account(username)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CHECK (total_credits &gt;= 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE course (
+    course_id  INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(100) NOT NULL,
+    teacher_id VARCHAR(50) NOT NULL,
+    capacity   INT NOT NULL DEFAULT 30,
+    credits    DECIMAL(3,1) NOT NULL DEFAULT 3.0,
+    semester   VARCHAR(20) NOT NULL DEFAULT '2025-2026-1',
+    status     VARCHAR(20) NOT NULL DEFAULT 'active'
+               CHECK (status IN ('active', 'closed', 'cancelled')),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (teacher_id) REFERENCES teacher(username)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CHECK (capacity &gt; 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE enrollment (
+    enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id    VARCHAR(50) NOT NULL,
+    course_id     INT NOT NULL,
+    status        VARCHAR(20) NOT NULL DEFAULT 'active'
+                  CHECK (status IN ('active', 'dropped')),
+    enrolled_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+    dropped_at    DATETIME,
+    UNIQUE (student_id, course_id),
+    INDEX idx_enrollment_student (student_id),
+    INDEX idx_enrollment_course (course_id),
+    FOREIGN KEY (student_id) REFERENCES student(username)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY (course_id) REFERENCES course(course_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB;</code></pre>
+      <p>四张表已经形成真实关联：<code>student</code> 通过同主键继承 <code>account</code>，<code>course.teacher_id</code> 指向教师，<code>enrollment</code> 同时引用学生和课程；其余 10 张表、3 个视图及全部索引见 <code>project2/schema.sql</code>。</p>
+    </div>
+  </details>
+
+  <table>
+    <tr><th>CRUD 操作</th><th>系统里的真实业务入口</th><th>实际 SQL / 数据表</th></tr>
+    <tr><td><b>C 新增</b></td><td>教师建课；学生选课；上传资料；新建笔记</td><td><code>INSERT INTO course / enrollment / teacher_material / student_material / student_note / teacher_note</code>；选课同时 <code>UPDATE student.total_credits</code></td></tr>
+    <tr><td><b>R 查询</b></td><td>课程搜索；在修课程；教师查看选课名单；资料与笔记列表</td><td><code>SELECT ... WHERE</code>；名单和在修课程使用 <code>enrollment JOIN course JOIN account</code></td></tr>
+    <tr><td><b>U 修改</b></td><td>编辑课程、资料标题和笔记；退课；退课后重选</td><td><code>UPDATE course / teacher_material / student_note</code>；退课改 <code>enrollment.status='dropped'</code> 并扣减 <code>student.total_credits</code></td></tr>
+    <tr><td><b>D 删除</b></td><td>教师或上传者删除资料；学生删除自己的笔记</td><td>资料用 <code>UPDATE ... SET status='deleted'</code> 软删除（学生只能删本人私有资料）；笔记用 <code>DELETE FROM student_note / teacher_note</code></td></tr>
+  </table>
+  <p class="note">新增、修改、删除都在服务端校验角色与资源归属；多表 JOIN 和 GROUP BY 聚合的具体页面见 4.10。</p>
+  <div class="callout gold">
+    <b>“修改资料”和“查询个人资料”的准确范围：</b>教师公共资料与学生私有资料都能修改标题和简介，笔记可以修改正文；
+    已上传的原文件不能直接替换，需要删除后重新上传。课程公共资料支持标题/简介关键字和文件类型筛选；
+    个人私有资料与笔记按“本人 + 所属课程”查询列表，不能按别人姓名或学号查询。
+  </div>
+
+  <h3>3.5 索引设计</h3>
+  <table>
+    <tr><th>索引</th><th>服务的查询</th></tr>
+    <tr><td><code>account.username</code> 唯一</td><td>登录（等值查找）</td></tr>
+    <tr><td><code>enrollment(student_id)</code></td><td>我的课程</td></tr>
+    <tr><td><code>enrollment(course_id)</code></td><td>课程名单 / 容量统计</td></tr>
+    <tr><td><code>teacher_material(course_id, status)</code></td><td>课程公共资料列表</td></tr>
+    <tr><td><code>student_material(course_id, status)</code></td><td>我的私有资料</td></tr>
+    <tr><td><code>student_note(student_id, course_id)</code></td><td>我的笔记</td></tr>
+    <tr><td><code>teacher_note(teacher_id, course_id)</code></td><td>我的备课笔记</td></tr>
+    <tr><td><code>doc_chunk(course_id, owner_id, visibility)</code></td><td>RAG 权限过滤（三元组）</td></tr>
+    <tr><td><code>chunk_term(term)</code></td><td>BM25 关键词召回</td></tr>
+  </table>
+  <div class="callout gold">
+    <b>答题口径：</b>索引不是越多越好。这里只给“高频过滤、连接、排序”的列建索引；
+    复合索引按实际查询路径排顺序，所以权限三元组把 <code>course_id</code> 放最左。
+  </div>
+
+  <h3>3.6 数据表浏览器：实际长什么样</h3>
+  <p>点表名切换，左边看字段定义，右边看当前库里的真实样例（整理时的快照）。密码哈希、向量列和大段正文做了省略。</p>
+  <div class="callout">
+    <b>当前演示库：</b>31 个账号 · 12 门课程 · 75 条选课记录 · 21 份资料 · 10 条笔记 ·
+    229 个检索片段 · 21 条问答。数字为整理时快照；现场操作后以应用页面实时查询为准。
+  </div>
+  <div class="tb">
+    <div class="tb-tabs" id="tbTabs" role="tablist" aria-label="数据表选择"></div>
+    <div id="tbPanel"></div>
+  </div>
+  <noscript><p class="note">需要启用 JavaScript 才能切换表；字段定义也可直接查看 <code>schema.sql</code>。</p></noscript>
+  <p class="note">样例数据是当前演示库快照；类型与约束以 <code>schema.sql</code> 为准。笔记正文、回答与引用片段仅截取前几十字。</p>
+</section>
+
+<!-- ================= 04 ================= -->
+<section id="s4">
+  <div class="sec-head"><span class="sec-no">04</span><h2>核心流程：事务、并发与异常</h2></div>
+  <p class="sec-sub">先看一次选课改了哪张表，再看 SQL、行锁时序，最后看满员和学分超限怎么失败、数据怎么保持原样。</p>
+
+  <h3>4.1 一次选课改了哪些表</h3>
+  <p>以赵艾米（<code>202700130104</code>）选《数据结构》（<code>course_id=4</code>）为例。
+    她 2025-2026-1 学期已选 13.5 学分，课程 4 当前 6 人、容量 50。一次成功选课只改一张业务表：
+    <code>enrollment</code> 多一行，课程统计和学期学分随之变化。</p>
+  <table>
+    <tr><th>时刻</th><th><code>enrollment</code> 表</th><th>课程 4 统计</th><th>学期学分</th></tr>
+    <tr><td>选课前</td><td>赵艾米还没选《数据结构》</td><td>6 / 50</td><td>13.5 / 20</td></tr>
+    <tr><td><code>COMMIT</code> 后</td><td>多了一条"赵艾米 → 数据结构，状态 active"</td><td>7 / 50</td><td>17.5 / 20</td></tr>
+  </table>
+  <p>下面这段 SQL 就是上表从“选课前”走到“COMMIT 后”的完整动作；任何一步不满足，直接 <code>ROLLBACK</code>，三列都保持选课前状态。</p>
+  <div class="grid2">
+    <div>
+      <pre><button class="copy" data-copy="tx-enroll">复制</button><code id="tx-enroll"><span class="c">-- app.py · enroll（具体值版：赵艾米 202700130104 选数据结构 course_id=4）</span>
+BEGIN;
+  <span class="c">-- ① 先锁学生行 ← 这里对 student 的这一行加锁，保护"该生的同学期学分上限"和累计学分缓存</span>
+  SELECT username FROM student WHERE username = '202700130104' FOR UPDATE;
+  <span class="c">-- ② 再锁课程行 ← 这里对 course 的这一行加锁，保护"这门课的容量名额"</span>
+  <span class="c">--    （顺序固定：学生行 → 课程行，所有写事务都遵守，防死锁）</span>
+  SELECT capacity, credits, semester FROM course
+   WHERE course_id = 4 AND status='active' FOR UPDATE;
+  <span class="c">-- ③ 是否已选过：active 直接拦，dropped 则复用原记录</span>
+  SELECT enrollment_id, status FROM enrollment
+   WHERE student_id = '202700130104' AND course_id = 4;
+  <span class="c">-- ④ 当前已选人数，要和 capacity(=50) 比</span>
+  SELECT COUNT(*) FROM enrollment
+   WHERE course_id = 4 AND status='active';
+  <span class="c">-- ⑤ 该生 2025-2026-1 学期已选总学分，要和 20 上限比</span>
+  SELECT SUM(c.credits) FROM enrollment e
+   JOIN course c ON c.course_id = e.course_id
+   WHERE e.student_id = '202700130104' AND e.status='active'
+     AND c.status='active' AND c.semester = '2025-2026-1';
+  <span class="c">-- ⑥ 全部校验通过 → 插入选课记录</span>
+  INSERT INTO enrollment (student_id, course_id, status)
+   VALUES ('202700130104', 4, 'active');
+COMMIT;   <span class="c">-- 任一步失败 → ROLLBACK，上面 ①~⑥ 的改动全部撤销</span></code></pre>
+    </div>
+    <div>
+      <p><b>顺序为什么重要：</b>先确认课程存在，再查是否已选，再统计人数，最后插入。
+        任何一步不满足就回滚，不会出现“人数加了但记录没加”。</p>
+      <p><b>锁在做什么：</b>学生行锁住“这个人的学期学分”，课程行锁住“这门课的名额”；
+        两把锁都在事务里，检查完到提交前别人改不了。</p>
+      <p><b>失败怎么处理：</b>满员、学分超限、重复选课都走同一条路：<code>ROLLBACK</code>，
+        然后前端弹失败框、服务端 flash 提示，数据保持原样。</p>
+    </div>
+  </div>
+
+  <h3>4.2 并发控制：连接、隔离级别与行锁</h3>
+  <p>选课不是“查一下再插一条”这么简单：查和插之间如果有别人插队，就会超卖。项目用下面这套组合把窗口关掉。</p>
+  <table>
+    <tr><th>机制</th><th>作用</th></tr>
+    <tr><td>每请求一个连接</td><td>连接不跨线程共享</td></tr>
+    <tr><td>显式事务 BEGIN/COMMIT/ROLLBACK</td><td>检查、计数、插入在同一事务，要么全成要么全不成</td></tr>
+    <tr><td>READ COMMITTED 隔离级别</td><td>只读已提交数据，对应教材第 13 章</td></tr>
+    <tr><td>SELECT ... FOR UPDATE 行锁</td><td>锁学生行和课程行；同一资源排队，不同资源并行</td></tr>
+    <tr><td>固定加锁顺序（学生行 → 课程行）</td><td>避免反向等待形成死锁</td></tr>
+    <tr><td>锁持有到 COMMIT/ROLLBACK</td><td>接近严格两段锁（2PL）</td></tr>
+  </table>
+  <div class="callout">
+    <b>粒度为什么是行锁：</b>如果锁整张 <code>enrollment</code> 表，A 选课时 B 选另一门课也要排队；
+    行锁只锁“这个学生”和“这门课”，不同课程可以同时选。代价是同一门课必须串行，这正是防止超卖需要的。
+  </div>
+  <table>
+    <tr><th>并发场景</th><th>是否并行</th><th>原因</th></tr>
+    <tr><td>两个学生选两门不同的课</td><td>可以并行</td><td>锁的是各自的 student 行和不同的 course 行，没有交集</td></tr>
+    <tr><td>两个学生抢同一门课</td><td>串行</td><td>都要拿同一把 course 行锁，后到者等待</td></tr>
+    <tr><td>同一个学生同时选两门课</td><td>串行</td><td>都要先锁同一个 student 行，保证学分求和不会各算各的</td></tr>
+    <tr><td>同一个学生选课与退课</td><td>串行</td><td>同样先锁 student 行；退课释放的名额对后续选课立即可见</td></tr>
+  </table>
+
+  <h4>所有可能冲突的事件：加锁顺序总表</h4>
+  <p>项目里会写库、可能互相冲突的事务只有三类，各自拿锁的顺序是固定的：</p>
+  <table>
+    <tr><th>事务</th><th>代码位置</th><th>拿哪些锁、什么顺序</th></tr>
+    <tr><td>学生选课</td><td><code>app.py · enroll</code></td><td>① 锁 <code>student</code> 学生行 → ② 锁 <code>course</code> 课程行</td></tr>
+    <tr><td>学生退课</td><td><code>app.py · drop</code></td><td>① 锁 <code>student</code> 学生行 → ② 锁 <code>course</code> 课程行</td></tr>
+    <tr><td>教师编辑课程容量/信息</td><td><code>app.py · 课程编辑</code></td><td>只锁 <code>course</code> 课程行（不碰 student 行）</td></tr>
+  </table>
+  <p>把这些事务两两配对，冲突点和结果如下：</p>
+  <table>
+    <tr><th>两个并发操作</th><th>冲突在哪把锁</th><th>结果</th></tr>
+    <tr><td>学生A选课 vs 学生B选课（不同课）</td><td>无交集</td><td>完全并行</td></tr>
+    <tr><td>学生A选课 vs 学生B选课（同一门课）</td><td>同一把 <code>course</code> 行锁</td><td>在 course 行排队，先到先得，<b>不超卖</b></td></tr>
+    <tr><td>同一学生同时选两门课</td><td>同一把 <code>student</code> 行锁</td><td>在 student 行排队，学分求和互斥，<b>不突破 20 分上限</b></td></tr>
+    <tr><td>同一学生 选课 vs 退课</td><td>同一把 <code>student</code> 行锁</td><td>在 student 行排队；退课释放的名额/学分对后续立即可见</td></tr>
+    <tr><td>学生选课 vs 教师编辑容量（同一门课）</td><td>同一把 <code>course</code> 行锁</td><td>在 course 行排队，<b>容量不会被改到小于已选人数</b></td></tr>
+    <tr><td>学生退课 vs 教师编辑容量（同一门课）</td><td>同一把 <code>course</code> 行锁</td><td>在 course 行排队</td></tr>
+  </table>
+  <div class="callout green">
+    <b>为什么这样就不会死锁：</b>学生事务一律按"<code>student</code> 行 → <code>course</code> 行"的顺序拿锁，教师事务只拿 <code>course</code> 行。
+    没有任何一个事务是"拿着 course 锁再去申请 student 锁"的，所以永远不会出现
+    "T1 持有 student 等 course、T2 持有 course 等 student"的循环等待。这就是"固定加锁顺序防死锁"在本项目的具体含义。
+  </div>
+
+  <h3>4.3 两个人抢最后一个名额：完整时序</h3>
+  <p>用验收脚本 <code>verify_row_lock.py</code> 的真实用例：临时建一门容量 1 的课，
+    两个学生（吴桐 <code>202700130110</code>、徐静 <code>202700130111</code>）用两个线程同时发 <code>POST /enroll</code>。
+    谁先拿到课程行锁谁先走，下面假设 T1 先到。</p>
+  <table>
+    <tr><th>时刻</th><th>T1：吴桐</th><th>T2：徐静</th><th>课程行 / 已选人数</th></tr>
+    <tr><td>①</td><td><code>BEGIN</code>，锁住自己的 student 行</td><td><code>BEGIN</code>，锁住自己的 student 行</td><td>0 / 1</td></tr>
+    <tr><td>②</td><td>拿到 course 行锁，执行 <code>COUNT(*)=0</code></td><td>申请同一 course 行锁，<b>等待</b></td><td>T1 持有锁</td></tr>
+    <tr><td>③</td><td><code>0 &lt; 1</code>，<code>INSERT</code>，<code>COMMIT</code></td><td>继续等待</td><td>1 / 1（已提交）</td></tr>
+    <tr><td>④</td><td>事务结束，释放锁</td><td>拿到锁，重新 <code>COUNT(*)=1</code>，<code>1 &gt;= 1</code>，<code>ROLLBACK</code></td><td>1 / 1</td></tr>
+  </table>
+  <div class="callout green">
+    <b>实测结果：</b>成功 1 次、已满 1 次、课程实际 active 人数 = 1，没有超卖。
+    关键在“<b>先拿锁，再计数</b>”：T2 的计数发生在 T1 提交之后，READ COMMITTED 下一定能看到 T1 插入的那一行。
+    如果没有行锁，两个事务会同时读到 0，然后各插一条，容量 1 的课就变成 2 人。
+  </div>
+  <p>同一个学生的学分上限也由学生行锁保护：他同时点两门不同的课，两个事务会先在 <code>student</code> 行上排队，
+    第二个事务重新求和时能看到第一个已提交的学分，不会两边都按旧学分判断而突破 20。</p>
+  <div class="callout red">
+    <b>边界：</b>这套行锁在“单进程 + 多线程”的部署下成立（手机和电脑访问的是同一个 Flask 进程）；
+    嵌入式 SeekDB 是单写者，不能多个进程同时打开同一数据目录。若改成多进程/独立数据库，需要依赖数据库服务的行锁与事务隔离。
+  </div>
+
+  <h3>4.4 满员失败怎么实现：前端提示 + 服务端回滚</h3>
+  <table>
+    <tr><th>层次</th><th>判断条件</th><th>结果</th></tr>
+    <tr><td>前端</td><td>已选 ≥ 容量</td><td>弹窗"人满，选课失败"，不提交请求</td></tr>
+    <tr><td>服务端</td><td>COUNT(active) ≥ capacity</td><td>ROLLBACK + flash"该课已满"</td></tr>
+  </table>
+  <p>现场可以演示两门满员课：<b>编译原理</b> 5/5（<code>course_id=12</code>）、<b>数据库原理</b> 9/9（<code>course_id=1</code>）。
+    如果绕过页面直接发请求，服务端仍然会拦：</p>
+  <pre><button class="copy" data-copy="full-demo">复制</button><code id="full-demo"><span class="c"># 绕过前端，带已登录学生的 Cookie 直接提交</span>
+curl -b cookie.txt -X POST http://localhost:5000/enroll/12
+<span class="c"># 返回页面里仍然包含“该课已满”，enrollment 不新增行</span></code></pre>
+  <div class="callout">
+    <b>口径：</b>前端弹窗只是体验，真正防止超卖的是服务端事务里的容量检查和行锁；两者都有，才算完整。
+  </div>
+
+  <h3>4.5 学分超限失败怎么实现：同学期求和 + 上限判断</h3>
+  <p>规则：本次要选的课，加上该学生<b>同一学期</b>已选 active 课程的总学分，超过
+    <code>MAX_CREDITS_PER_SEMESTER</code>（默认 20）就回滚。注意是“大于”才失败，<b>恰好 20 允许</b>。</p>
+  <pre><button class="copy" data-copy="credit-sql">复制</button><code id="credit-sql"><span class="c">-- app.py · enroll：锁住学生行之后执行（赵艾米选数据结构）</span>
+SELECT COALESCE(SUM(c.credits), 0)
+FROM enrollment e JOIN course c ON c.course_id = e.course_id
+WHERE e.student_id = '202700130104' AND e.status = 'active'
+  AND c.status = 'active' AND c.semester = '2025-2026-1';   <span class="c">-- 查出来 = 13.5</span>
+
+used_credits = 13.5;
+after = 13.5 + 4.0;                              <span class="c">-- 加上数据结构的 4 学分 = 17.5</span>
+if (17.5 &gt; 20) { ROLLBACK; }                     <span class="c">-- 17.5 不大于 20，放行；若是 21.5 才回滚</span></code></pre>
+  <p>用赵艾米（<code>202700130104</code>，2025-2026-1 已选 13.5 学分）走一遍：</p>
+  <table>
+    <tr><th>操作</th><th>学分变化</th><th>判断</th><th>结果</th></tr>
+    <tr><td>选《数据结构》</td><td>13.5 → 17.5</td><td>17.5 ≤ 20</td><td>成功</td></tr>
+    <tr><td>再选《计算机组成原理》</td><td>17.5 → 21.5</td><td>21.5 > 20</td><td>ROLLBACK，学分仍 17.5</td></tr>
+  </table>
+  <div class="callout red">
+    <b>失败提示原文：</b>“选课失败：2025-2026-1 学期已选 17.5 学分，本课程 4.0 学分，选课后 21.5 学分，超过每学期 20 学分上限”。
+    前端在弹窗里也会先算一遍“选后总学分”，超限直接弹失败框，不提交请求。
+  </div>
+  <p>退课会自动释放学分：<code>status</code> 改为 <code>dropped</code> 后，上面的 <code>SUM</code> 不再统计它，名额也同时释放。
+    上限可用环境变量 <code>MAX_CREDITS_PER_SEMESTER</code> 调整，不需要改业务代码。</p>
+
+  <h3>4.6 其他异常与边界</h3>
+  <table>
+    <tr><th>场景</th><th>判断</th><th>结果</th></tr>
+    <tr><td>重复选课</td><td>已有 active 行 / UNIQUE 约束</td><td>回滚，提示"已选过"</td></tr>
+    <tr><td>课程不存在</td><td>查不到 active 课程</td><td>回滚，提示"课程不存在"</td></tr>
+    <tr><td>退课后重选</td><td>已有 dropped 行 → UPDATE status</td><td>复用原记录</td></tr>
+    <tr><td>教师缩小容量</td><td>capacity < 已选人数</td><td>拒绝</td></tr>
+    <tr><td>编辑不存在课程</td><td>先查存在性</td><td>404（不是 403）</td></tr>
+    <tr><td>学生调教师接口</td><td>role_required</td><td>403</td></tr>
+  </table>
+
+  <h3>4.7 ACID 在我们项目的每一步</h3>
+  <p>选课一次就是一个事务。先用赵艾米（<code>202700130104</code>）选《数据结构》（<code>course_id=4</code>）把四个字母<b>串成一个具体故事</b>，再看右边的总表：</p>
+  <ul>
+    <li><b>A 原子性：</b>从 <code>BEGIN</code> 到 <code>COMMIT</code> 之间，只要满员、重复、超学分任一条件触发，就走 <code>ROLLBACK</code>，<code>enrollment</code> 不会多出那一行，课程人数和学期学分都退回选课前（6/50、13.5 不变）。</li>
+    <li><b>C 一致性：</b>事务前是"已选 6 ≤ 容量 50、该生 13.5 ≤ 20"，事务后变成"已选 7 ≤ 50、17.5 ≤ 20"，不变量仍然成立；重复选课由 <code>UNIQUE(student_id, course_id)</code>、选不存在的课由外键、容量为正由 <code>CHECK(capacity&gt;0)</code> 在数据库层兜底。</li>
+    <li><b>I 隔离性：</b>两个人同时抢课，后到者的 <code>COUNT</code> 在前者 <code>COMMIT</code> 之后才执行（行锁 + READ COMMITTED），读到的是最新已提交数据，不会两人都读到旧人数、各插一条导致超卖。</li>
+    <li><b>D 持久性：</b><code>COMMIT</code> 返回"选课成功"时，记录已写入 SeekDB 并落盘；进程正常退出（<code>atexit</code>）或收到 <code>SIGTERM</code> 时会 close，重启后这条选课记录仍在。</li>
+  </ul>
+  <p>下面拆 A·C·I·D 四个字母，看代码里分别靠什么实现：</p>
+  <table>
+    <tr><th>字母</th><th>含义</th><th>项目里的实现</th></tr>
+    <tr><td><b>A</b> 原子性</td><td>要么全成，要么全不成</td><td>BEGIN → 检查 → COMMIT；任何分支 ROLLBACK 撤销全部写入</td></tr>
+    <tr><td><b>C</b> 一致性</td><td>事务前后满足约束</td><td>服务端检查容量/学分/重复；数据库 UNIQUE、CHECK、外键兜底</td></tr>
+    <tr><td><b>I</b> 隔离性</td><td>并发不互相干扰</td><td>READ COMMITTED + 行锁；同一资源排队，不同资源并行</td></tr>
+    <tr><td><b>D</b> 持久性</td><td>提交后不丢</td><td>嵌入式实例落盘 + atexit close + SIGTERM 处理器</td></tr>
+  </table>
+  <div class="callout green">
+    <b>一句话验收口径：</b>"我们用显式 BEGIN/COMMIT/ROLLBACK 保证原子性，用 SELECT ... FOR UPDATE 行锁保证隔离：学生行保护学分上限，课程行保护容量，加锁顺序固定避免死锁；嵌入式实例落盘 + atexit 保证持久。不同学生、不同课程可以并行，同一资源排队。"
+  </div>
+
+  <div class="callout">
+    <b>事务状态对照：</b><code>BEGIN</code> 后是 active；<code>COMMIT</code> 成功进入 committed；
+    任一检查失败执行 <code>ROLLBACK</code>，进入 aborted。代码没有单独建模 partially committed，
+    <code>COMMIT</code> 之前的写入都还在当前事务里。
+  </div>
+
+  <h3>4.8 数据刷新：后端实时，名单页前端自动，其余页面手动</h3>
+  <p>先回答"是不是后端实时刷新、只有前端要手动刷新"这个疑问——要分三层看：</p>
+  <ul>
+    <li><b>后端始终是实时的：</b>没有任何缓存层，每次请求都直接查库。所以服务端返回的数据永远是最新的，不存在"后端还没刷新"的情况。</li>
+    <li><b>教师课程详情页的选课名单是自动刷新的：</b>页面打开后，前端每 5 秒用 <code>fetch</code> 轮询一次 <code>GET /api/courses/4/roster</code>（<code>course_detail.html</code> 里的 <code>setInterval(tick, 5000)</code>），拿到最新名单直接替换表格，<b>不用手动刷新页面</b>；标签页切到后台时暂停，切回立即补一次。</li>
+    <li><b>其他页面需要手动刷新：</b>比如学生首页的课程列表、已选人数，是页面加载时渲染一次的；如果别人刚选了课、老师刚改了容量，要看到变化需要手动刷新浏览器（或重新进入页面）。</li>
+  </ul>
+  <p>轮询接口服务端每次都走 <code>SELECT a.username, a.real_name, e.enrolled_at FROM enrollment e JOIN account a ON e.student_id=a.username WHERE e.course_id=4 AND e.status='active'</code>，名单直接来自业务表，不建额外冗余缓存。</p>
+
+  <h3>4.9 资料/笔记变更后的索引维护</h3>
+  <p>先解释表里两个词：</p>
+  <ul>
+    <li><b>业务表</b>：存真实业务数据的表（<code>account / student / teacher / course / enrollment / teacher_material / student_material / student_note / teacher_note / qa_log / qa_citation</code> 等），是数据的<b>"主"</b>——它们的增删改由用户的业务操作直接驱动，是系统要持久保存的真相。另有 <code>enroll_log</code> 追加式日志表，只记录选课/退课事件，不修改业务当前状态。</li>
+    <li><b>索引动作</b>：为了让 RAG 能检索，对<b>派生索引表</b> <code>doc_chunk</code> / <code>chunk_term</code> 做的增删改。这些数据不是用户直接写的，而是从四张资料/笔记表切出来的"副本/索引"，是数据的<b>"从"</b>。主表一变，从表必须同步，否则检索会召回过期内容。</li>
+  </ul>
+  <table>
+    <tr><th>动作</th><th>业务表（主）</th><th>索引动作（从）</th><th>具体怎么做</th></tr>
+    <tr><td>教师/学生上传资料</td><td>INSERT teacher_material / student_material</td><td>写 doc_chunk + chunk_term</td><td>教师资料写 <code>visibility='course'</code>，学生资料写 <code>private</code>；<code>app.py</code> 保存后调 <code>rag_index.py</code>：切块 → 写 <code>doc_chunk</code>（content + 向量 + 权限三列）→ 写 <code>chunk_term</code></td></tr>
+    <tr><td>教师/学生编辑资料标题与简介</td><td>UPDATE 对应资料表</td><td>重建对应 doc_chunk</td><td>先删该 <code>material_id</code> 的旧 chunk，再按新标题、简介和原文件内容重切重写（<code>source_id</code> 不变，<code>chunk_index</code> 重排）</td></tr>
+    <tr><td>上传者删除资料</td><td>标记 status='deleted'</td><td>删对应片段 + 检索时再校验</td><td>资料表 <code>status</code> 置 deleted；删对应 <code>doc_chunk</code>，<code>chunk_term</code> 级联删；检索时 <code>_alive_where</code> 再校验一次来源表 <code>status='active'</code> 双保险</td></tr>
+    <tr><td>学生/教师新增、编辑笔记</td><td>INSERT/UPDATE student_note / teacher_note</td><td>重建该笔记的私有 chunk</td><td>重建 <code>source_type='student_note' / 'teacher_note'</code> 的 chunk，<code>owner_id</code>=本人、<code>visibility='private'</code>，只有本人检索可见</td></tr>
+    <tr><td>学生/教师删除笔记</td><td>DELETE 对应笔记表</td><td>删 chunk；词项级联清理</td><td><code>rag_index</code> 按 <code>source_type + source_id</code> 定位删掉 chunk；<code>chunk_term</code> 靠外键 <code>ON DELETE CASCADE</code> 自动清</td></tr>
+    <tr><td>退课</td><td>enrollment 状态改 dropped</td><td>不删片段；检索时自动过滤</td><td>不动任何 chunk；下次检索时 <code>_perm_where</code> 只取 <code>status='active'</code> 的选课，退课课程的公共资料自然不再进入候选；本人上传到该课程的私有学习资料和笔记仍由 <code>owner_id + private</code> 分支保留</td></tr>
+  </table>
+  <div class="callout green">
+    <b>一句话：</b>业务数据是主，索引是派生；删除用软删除 + 检索存活校验双保险，退课靠权限 SQL 实时生效。
+  </div>
+  <p class="note">以上是正常路径；索引重建异常的边界与手动恢复方式见第 10 章“设计边界”。</p>
+
+  <h3>4.10 三类验收 SQL 分别落在哪</h3>
+  <table>
+    <tr><th>类型</th><th>SQL 结构</th><th>页面位置</th></tr>
+    <tr><td>普通条件查询</td><td>SELECT ... WHERE status='active' AND name LIKE '%编译%'</td><td>学生首页搜索</td></tr>
+    <tr><td>多表关联</td><td>enrollment JOIN course JOIN account</td><td>学生"在修课程"列表</td></tr>
+    <tr><td>统计查询</td><td>course LEFT JOIN enrollment GROUP BY ...</td><td>教师首页 / v_course_stats</td></tr>
+  </table>
+  <p class="note"><code>queries.sql</code> 共 29 条，除这三类外还包括事务、权限范围、学分缓存对账、数据一致性校验和检索召回检查。</p>
+</section>
+
+<!-- ================= 05 ================= -->
+<section id="s5">
+  <div class="sec-head"><span class="sec-no">05</span><h2>权限设计：为什么不是“前端藏起来”</h2></div>
+  <p class="sec-sub">验收点 4 的核心。这里有三层：入口、接口、检索候选。</p>
+
+  <h3>5.1 三层权限</h3>
+  <div class="grid3">
+    <div class="card" data-search="登录 认证 入口 双入口">
+      <h4>第一层：认证</h4>
+      <p class="one">你是谁</p>
+      <p>学生/教师两个登录入口，底层一张 account 表、一套密码哈希校验；登录后角色从数据库读，不信任入口选择。</p>
+      <div class="where">教师从学生入口登录，仍进教师工作台。</div>
+    </div>
+    <div class="card" data-search="路由 403 角色 归属 校验">
+      <h4>第二层：接口授权</h4>
+      <p class="one">你能不能做这个操作</p>
+      <p><code>role_required</code> 管角色；每个资源再查归属，例如教师只能改自己的课，学生只能改自己的私有资料和笔记。</p>
+      <div class="where">学生调教师名单接口 → 403；教师改别人的课 → 403/404。</div>
+    </div>
+    <div class="card" data-search="检索 候选 权限 SQL RAG">
+      <h4>第三层：数据范围</h4>
+      <p class="one">你能看到哪些数据</p>
+      <p>检索 SQL 先用权限条件缩小候选集，再做相似度/BM25 排序；模型拿不到越权片段。</p>
+      <div class="where">学生：已选课程公共资料 ∪ 自己的私有学习资料 ∪ 自己的笔记。</div>
+    </div>
+  </div>
+
+  <h3>5.2 权限 SQL</h3>
+  <p>这段 SQL 由 <code>rag_index.py · _perm_where</code> 生成，会拼到检索语句的 <code>WHERE</code> 里，在<b>候选阶段</b>就把越权片段挡掉。用张查理（<code>202700130102</code>，已选课程 1、2、6）代入具体值：</p>
+  <pre><button class="copy" data-copy="perm">复制</button><code id="perm"><span class="c">-- 学生 张查理 的可检索范围（两段 OR）</span>
+( course_id IN (
+    SELECT course_id FROM enrollment
+    WHERE student_id = '202700130102' AND status = 'active'   <span class="c">-- 子查询结果 = 课程 1、2、6</span>
+  ) AND visibility = 'course' )                                 <span class="c">-- 已选课程里的公开资料</span>
+OR
+( owner_id = '202700130102' AND visibility = 'private' )       <span class="c">-- 张查理自己的私有学习资料和笔记</span>
+
+<span class="c">-- 教师（以 T1001 为例，教课程 1、2）：我教的课里的公开资料 ∪ 我自己的备课笔记</span>
+( course_id IN (SELECT course_id FROM course WHERE teacher_id = 'T1001')
+  AND visibility = 'course' )
+OR
+( owner_id = 'T1001' AND visibility = 'private' )   <span class="c">-- 对应 teacher_note，别人的私有内容 owner 不是他</span></code></pre>
+
+  <p>逐行拆开看（学生版）：</p>
+  <table>
+    <tr><th>这一行</th><th>大白话</th></tr>
+    <tr><td><code>course_id IN (SELECT course_id FROM enrollment WHERE student_id='202700130102' AND status='active')</code></td><td>先查出"张查理正在修哪些课"——子查询得到 {1, 2, 6}，外层只保留这些课的片段</td></tr>
+    <tr><td><code>AND visibility = 'course'</code></td><td>在这些课里，只保留"课程公开"的资料（visibility=course），排除所有私有学习资料和笔记</td></tr>
+    <tr><td><code>OR (owner_id = '202700130102' AND visibility = 'private')</code></td><td>另外再加上"张查理自己的私有学习资料和笔记"——owner 是他本人、标记 private 的片段；这个分支不限定 <code>source_type</code>，所以他的 <code>student_material</code> 和 <code>student_note</code> 两类内容都会进入候选</td></tr>
+  </table>
+  <div class="callout green">
+    <b>套到张查理身上看效果：</b>他检索"什么是关系代数"时，候选集 = 课程 1/2/6 的公共资料片段 ∪ 他自己的私有学习资料片段 ∪ 他自己的笔记片段。
+    课程 3《计算机网络》（他没选）的公共资料、其他同学的私有学习资料和笔记，在 <code>WHERE</code> 这一步就被过滤掉了，<b>模型根本看不到</b>。
+    所以同一个问题，张查理和王爱丽（选的课不同、私有资料和笔记不同）拿到的引用是不一样的——这就是"权限先于检索"。
+  </div>
+  <div class="callout">
+    <b>为什么必须写在 SQL 里：</b>如果先全量检索、再在 Python 里过滤，模型在生成回答时已经读到了越权内容；
+    只靠 prompt 约束，既不可审计也无法稳定复现。把权限条件放进 <code>WHERE</code>，候选阶段就隔离。
+  </div>
+
+  <h3>5.3 403 与 404 的分工</h3>
+  <table>
+    <tr><th>场景</th><th>返回</th><th>理由</th></tr>
+    <tr><td>未登录访问需要登录的页面</td><td>302 → 登录页</td><td>先认证</td></tr>
+    <tr><td>学生调用教师名单接口</td><td>403</td><td>身份有效，但角色不允许</td></tr>
+    <tr><td>教师访问别人课程的选课名单</td><td>403</td><td>不是该课授课教师</td></tr>
+    <tr><td>访问别人私有资料或笔记的引用原文</td><td>404</td><td>不暴露“这条数据存在”</td></tr>
+    <tr><td>引用已删除资料</td><td>404</td><td>来源已失效</td></tr>
+  </table>
+
+  <h3>5.4 问答页的“权限审计”</h3>
+  <p>问答页会显示当前用户可检索的片段数、被排除的他人笔记数，以及本次检索实际走的分支。
+    这让“权限先于检索”从一句口号变成可观察的数字：同一问题，不同学生看到的引用不同。</p>
+</section>
+
+<!-- ================= 06 ================= -->
+<section id="s6">
+  <div class="sec-head"><span class="sec-no">06</span><h2>RAG 检索：从文档到引用</h2></div>
+  <p class="sec-sub">不训练模型，重点是“业务数据 → 可检索片段 → 权限内证据 → 可溯源回答”。</p>
+
+  <h3>6.1 索引管线</h3>
+  <div class="pipeline">
+    资料 / 笔记 → 文本抽取 → 按 100 字切块（重叠 20 字）
+      → doc_chunk（content + VECTOR(384) + source 定位 + 权限三列）
+      → chunk_term（中文二元组 / 英文词，tf 词频）
+  </div>
+  <p>这里的“资料”同时包括<b>教师上传的课程公共资料</b>和<b>学生上传的私有学习资料</b>；“笔记”是学生自己撰写的私有内容。
+    学生提问时，系统把已选课程公共资料、本人私有学习资料和本人笔记放在同一权限候选集中检索；教师只能检索自己所教课程的公共资料。</p>
+  <p>切块大小是为了匹配多语言模型约 128 token 的输入上限；重叠避免关键句被切断。
+    chunk 上保留 <code>source_type + source_id + chunk_index</code>，引用才能回到原文。</p>
+
+  <h3>6.2 查询管线</h3>
+  <div class="flow">
+    <div class="box"><b>问题</b>自然语言</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>权限过滤</b>SQL 候选集</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>关键词分支</b>BM25 + 置信度</div>
+    <div class="arrow">↔</div>
+    <div class="box"><b>语义分支</b>Embedding + L2</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Top-K</b>问答默认 4 条</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>生成</b>LLM / 降级摘要</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>引用</b>qa_citation</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card" data-search="BM25 倒排 关键词 置信度">
+      <h4>关键词分支：BM25</h4>
+      <p class="one">术语、缩写、精确词更准</p>
+      <p>用 <code>chunk_term</code> 倒排取候选，按词频、逆文档频率和长度归一化打分。
+        用“Top1 得分 / 查询词理论最高分”得到 0–1 的置信度。</p>
+      <div class="where">参数 K1=1.5、B=0.75；候选上限 30。</div>
+    </div>
+    <div class="card" data-search="向量 Embedding L2 语义 多语言">
+      <h4>语义分支：向量</h4>
+      <p class="one">改写问法、同义表达更稳</p>
+      <p>用多语言句向量模型编码问题和片段，按 <code>L2_DISTANCE</code> 排序。
+        换模型必须重建全部 chunk 向量。</p>
+      <div class="where">VECTOR(384)；默认多语言模型，可环境变量切换。</div>
+    </div>
+  </div>
+
+  <h3>6.3 检索结果里的结构化业务信息</h3>
+  <p>问答结果不是只有一段大模型文本。每条“引用来源”卡片都把命中的检索片段与业务表字段对应起来，用户能看清它来自哪里、属于哪门课、按什么权限返回。</p>
+  <table>
+    <tr><th>页面信息</th><th>来源字段 / 查询</th><th>实际示例与作用</th></tr>
+    <tr><td>来源标题</td><td>按 <code>source_type</code> 选来源表取 <code>title</code></td><td>《第2章-关系模型》，点击可进入权限内的原文片段</td></tr>
+    <tr><td>来源类别</td><td><code>doc_chunk.source_type</code> + <code>visibility</code></td><td>显示“课程资料”“我的资料”或“我的笔记”，能区分公共课件与本人私有内容，不是一段无法辨别出处的文本</td></tr>
+    <tr><td>所属课程</td><td><code>doc_chunk.course_id</code> 再查 <code>course.name</code></td><td>显示“课程：数据库原理”，把检索结果连回真实课程业务</td></tr>
+    <tr><td>可见性 / 权限</td><td><code>doc_chunk.visibility</code></td><td>区分课程公开内容与本人私有内容；<code>private</code> 片段既可以来自本人上传的学习资料，也可以来自本人笔记，无权来源已在 SQL 候选阶段排除</td></tr>
+    <tr><td>片段与得分</td><td><code>chunk_index</code>、检索得分</td><td>显示“片段 #1”和本次排序得分，便于解释为什么引用它</td></tr>
+  </table>
+  <p>这些结构化值由 <code>app.py · ask</code> 根据命中行和业务表查询组装，<b>不是让大模型自行编造</b>；已删除来源由存活校验排除，已退课程的公共资料、他人的私有学习资料和笔记由权限 SQL 排除。</p>
+
+  <h3>6.4 门控混合：为什么不是简单加权</h3>
+  <pre><button class="copy" data-copy="gate">复制</button><code id="gate"><span class="c"># rag_index.py · retrieve_with_meta（简化）</span>
+l_rows, conf = lexical_search(user, question, ...)
+if not l_rows:
+    return vector_search(user, question, top_k)   <span class="c"># 关键词无命中</span>
+if conf &gt;= 0.25:
+    return l_rows[:top_k]                          <span class="c"># 术语题：精确匹配</span>
+return vector_search(user, question, top_k)        <span class="c"># 改写题：语义兜底</span></code></pre>
+  <p>阈值 0.25 来自 40 题评测集，不是拍脑袋。关键词分支置信度低时，说明查询词在语料中覆盖不足，
+    继续用 BM25 会被少量噪声词带偏，所以转语义向量。</p>
+  <div class="callout gold">
+    <b>对照实验：</b>代码里保留了纯向量、纯 BM25、等权 RRF 三种 baseline，
+    用同一评测集比较，证明门控策略不是“凭感觉选的”。
+  </div>
+
+  <h3>6.5 引用与降级</h3>
+  <div class="grid2">
+    <div class="card" data-search="引用 qa_citation 原文 evidence 404">
+      <h4>引用怎么落库</h4>
+      <p>回答和引用在同一个事务里写入：先 INSERT <code>qa_log</code> 拿 qa_id，
+        再批量 INSERT <code>qa_citation</code>；失败一起回滚，避免“有答案没引用”。</p>
+      <div class="where">引用原文页用同一权限 SQL 校验，越权返回 404。</div>
+    </div>
+    <div class="card" data-search="LLM 降级 无Key 摘要 抽取">
+      <h4>没有 API Key 怎么办</h4>
+      <p><code>llm.answer</code> 检测到无 Key 或调用失败时，降级为抽取式摘要：
+        直接把检索片段组织成回答，并保留引用。课堂断网也能完整演示。</p>
+      <div class="where">DEEPSEEK_API_KEY 走环境变量，不写进源码。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 07 ================= -->
+<section id="s7">
+  <div class="sec-head"><span class="sec-no">07</span><h2>检索评测：怎么证明“不是感觉准”</h2></div>
+  <p class="sec-sub">评测是这套系统的加分项：有数据集、有 baseline、有分题型结果。</p>
+
+  <table>
+    <tr><th>策略</th><th>Hit@1</th><th>Recall@5</th><th>MRR@5</th><th>平均耗时</th><th>越权条数</th></tr>
+    <tr><td>纯向量</td><td>0.725</td><td>0.925</td><td>0.809</td><td>10.6 ms</td><td>0</td></tr>
+    <tr><td>纯 BM25</td><td>0.825</td><td>0.925</td><td>0.860</td><td>5.8 ms</td><td>0</td></tr>
+    <tr><td>等权 RRF</td><td>0.800</td><td>0.950</td><td>0.863</td><td>16.7 ms</td><td>0</td></tr>
+    <tr><td><b>门控混合</b></td><td><b>0.875</b></td><td><b>0.975</b></td><td><b>0.915</b></td><td>7.8 ms</td><td><b>0</b></td></tr>
+  </table>
+
+  <div class="grid2">
+    <div class="card" data-search="术语题 改写题 分级 评测">
+      <h4>分题型结果</h4>
+      <p>术语题 Hit@1 <b>0.967</b>、Recall@5 <b>1.000</b>；改写题 Hit@1 <b>0.600</b>、Recall@5 <b>0.900</b>。</p>
+      <p>门控混合的收益主要来自“术语题走 BM25、改写题走向量”，而不是单一策略通吃。</p>
+      <div class="where">40 题，其中 10 条改写问法；K=5。</div>
+    </div>
+    <div class="card" data-search="Hit Recall MRR 指标 含义">
+      <h4>指标怎么读</h4>
+      <p><b>Hit@1</b>：第一条是否命中相关片段；<b>Recall@5</b>：相关片段有多少进入前 5；
+        <b>MRR@5</b>：第一条相关结果排名的倒数均值。</p>
+      <p>越权条数为 0，说明权限过滤在候选阶段生效，而不是检索后再删。</p>
+      <div class="where">评测用的 K=5；问答页默认 Top-4，两者不矛盾。</div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>诚实边界：</b>评测语料是“20 份资料 + 10 条笔记”的基线；当前演示库有 21 份资料、10 条笔记，
+    指标用于说明方法与量级，不宣称每个数字在新数据下完全不变。现场被问就说“这是最近一次基线评测”。
+  </div>
+</section>
+
+<!-- ================= 08 ================= -->
+<section id="s8">
+  <div class="sec-head"><span class="sec-no">08</span><h2>学情分析：让问答日志变成业务数据</h2></div>
+  <p class="sec-sub">教师端不是“看日志”，而是从 qa_log + qa_citation 聚合教学反馈。</p>
+
+  <div class="grid2">
+    <div class="card" data-search="高频问题 学情 聚合">
+      <h4>四个指标</h4>
+      <ul>
+        <li><b>高频问题</b>：同一课程下被反复问的问题</li>
+        <li><b>资料引用排行</b>：哪些资料真正被用到</li>
+        <li><b>零引用资料</b>：上传了但从未被引用的资料</li>
+        <li><b>课程覆盖率 / 知识盲区</b>：提问多但资料覆盖低的课程</li>
+      </ul>
+      <div class="where">全部 SQL 实时聚合，不维护额外统计表。</div>
+    </div>
+    <div class="card" data-search="教师 私有资料 私有笔记 隐私 聚合">
+      <h4>隐私边界</h4>
+      <p>教师学情只聚合“引用到了自己课程资料/笔记的问答”，不展示学生私有资料或笔记正文。
+        学生私有学习资料与笔记仍只在本人问答中作为证据。</p>
+      <div class="where">权限设计不是只防学生，也约束教师能看到什么。</div>
+    </div>
+  </div>
+
+  <p>实现上，<code>analytics.teacher_dashboard(tid)</code> 先用课程归属限定范围，
+    再把资料引用和笔记引用两类来源合并成 <code>(qa_id, question, asker_id)</code> 集合，
+    最后计算覆盖率与盲区。这样问答日志不再是“只写不读”的日志，而是教师可用的反馈数据。</p>
+</section>
+
+<!-- ================= 09 ================= -->
+<section id="s9">
+  <div class="sec-head"><span class="sec-no">09</span><h2>关键代码片段</h2></div>
+  <div class="callout green">
+    <b>技术实现口径：使用 SeekDB 的 SQL 能力，不用 Collection metadata 代替关系设计。</b><br>
+    项目通过 <code>seekdb / pyseekdb</code> 的 <code>connection + cursor</code> 执行建表、增删改查、事务和向量查询；
+    业务表、<code>VECTOR(384)</code> 向量列和倒排词项表都放在同一个 SeekDB 数据库中，不是“两套数据库各存一份”。
+    <code>doc_chunk</code> 用 <code>source_type + source_id</code> 逻辑关联四张来源表，
+    资料或笔记变更时由 <code>rag_index.py</code> 重建对应片段；权限、来源存活和向量排序仍在检索 SQL 中完成。
+  </div>
+  <table>
+    <tr><th>文件</th><th>数据库相关职责</th><th>关键函数</th></tr>
+    <tr><td><code>app.py</code></td><td>Flask 路由 + 业务事务 + 行锁 + 权限校验</td><td><code>enroll</code> / <code>drop</code> / <code>ask</code></td></tr>
+    <tr><td><code>db.py</code></td><td>SeekDB 单实例连接；显式事务 + <code>SET TRANSACTION ISOLATION LEVEL READ COMMITTED</code></td><td><code>conn()</code> / <code>close()</code></td></tr>
+    <tr><td><code>schema.sql</code></td><td>建表、约束、索引、<code>v_course_stats</code> / <code>v_material_stats</code> / <code>v_student_credits</code> 三个视图</td><td>14 表 + 3 视图</td></tr>
+    <tr><td><code>rag_index.py</code></td><td>写 <code>doc_chunk</code> / <code>chunk_term</code>；BM25 + 权限过滤 SQL 召回</td><td><code>_write_chunks</code> / <code>_perm_where</code> / <code>_lexical_search</code></td></tr>
+  </table>
+
+  <pre><button class="copy" data-copy="enroll-sql">复制</button><code id="enroll-sql"><span class="c"># app.py · enroll：固定顺序行锁 + 容量/学分双校验（赵艾米选数据结构）</span>
+BEGIN;
+  SELECT * FROM student WHERE username='202700130104' FOR UPDATE;   <span class="c">-- 先锁学生行</span>
+  SELECT * FROM course WHERE course_id=4 FOR UPDATE;              <span class="c">-- 再锁课程行</span>
+  <span class="c">-- 重复选课检查、学分 SUM(13.5)、COUNT 容量(6/50) 检查</span>
+  INSERT INTO enrollment (student_id, course_id, status)
+    VALUES ('202700130104', 4, 'active');
+  <span class="c">-- 同一事务里同步累计学分缓存（数据结构 4.0 学分）</span>
+  UPDATE student SET total_credits = total_credits + 4.0
+    WHERE username = '202700130104';
+COMMIT;</code></pre>
+  <p class="note">退课是对称操作：<code>enrollment.status</code> 置 dropped，同时 <code>total_credits</code> 减去该课学分。
+    两步必须在同一事务里，否则会出现"课选上了但总学分没加"；<code>v_student_credits</code> 视图专门用来查这种不一致。</p>
+</section>
+
+<!-- ================= 10 ================= -->
+<section id="s10">
+  <div class="sec-head"><span class="sec-no">10</span><h2>设计边界（数据库相关）</h2></div>
+  <table>
+    <tr><th>边界</th><th>现状</th><th>为什么不算 bug</th></tr>
+    <tr><td>并发抢最后名额</td><td>事务 + <code>SELECT ... FOR UPDATE</code> 行锁（学生行 + 课程行），已验证不超卖</td><td>固定顺序 + READ COMMITTED + 显式锁，接近严格两段锁；嵌入式单进程内完全有效</td></tr>
+    <tr><td>跨进程部署</td><td>嵌入式 SeekDB 是单写者，多进程不能同时打开同一数据目录</td><td>改用独立数据库服务（支持跨进程行锁）即可</td></tr>
+    <tr><td>软删除不是崩溃恢复</td><td>资料用 <code>status='deleted'</code> 软删除；笔记物理删除，二者都同步处理索引</td><td>undo/redo/检查点是引擎内部负责的恢复机制，应用层只做业务语义上的"不再可见"</td></tr>
+  </table>
+  <div class="callout red">
+    <b>当前不足：增量索引失败不会反向回滚业务表。</b>
+    <code>app.py · _try_index</code> 捕获嵌入或索引写入异常后只记录日志，业务操作仍按完成处理；
+    因而极端情况下可能出现新内容尚未入索引，或编辑后的旧片段没有更新。这与选课事务的自动回滚不同，
+    不能声称“所有关键步骤失败都会自动恢复”。当前修复方法是正常停止 Web 服务后执行
+    <code>python rag_index.py rebuild</code> 全量重建；更完善的后续方案是明确提示“业务已保存、索引待重建”，而不是仍显示完整成功。
+  </div>
+</section>
+
+<!-- ================= 11 ================= -->
+<section id="s11">
+  <div class="sec-head"><span class="sec-no">11</span><h2>验收路线：7 个点怎么串</h2></div>
+  <p class="sec-sub">详细逐字稿在 <a href="验收演示手册.html">验收演示手册</a>；这里是逻辑顺序。</p>
+
+  <div class="flow">
+    <div class="box"><b>1 业务流</b>学生选课 → 教师名单 +1 → 退课回落</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>2 SQL</b>单表 → 三表 JOIN → GROUP BY</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>3 ER/索引</b>矩形/菱形/椭圆，三元组索引</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>4 权限</b>403 / 404 / 检索范围不同</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>5 异常</b>满员 / 学分超限 → 弹窗回滚 → 名单不变</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>6 智能</b>审计面板 → 引用原文 → 删除后失效</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>7 代码</b>enroll / _perm_where / retrieve</div>
+  </div>
+
+  <h3>11.1 测试数据与可重复运行</h3>
+  <p>本系统采用 <b>B/S（浏览器 / 服务器）架构</b>，不是只能运行独立脚本。下面命令会把数据库恢复为同一套种子数据，再建立检索索引并启动 Flask 服务，因此可以重复演示完整业务流程。</p>
+  <pre><button class="copy" data-copy="run-demo">复制</button><code id="run-demo"><span class="c"># 环境：WSL2 Ubuntu + Python 3.10+；首次运行先建虚拟环境</span>
+cd /mnt/d/课件报告/大三上/数据库/实验/大实验/project2
+python3 -m venv ~/seekdb-labs/project2/.venv
+source ~/seekdb-labs/project2/.venv/bin/activate
+pip install -r requirements.txt
+
+<span class="c"># 先正常停止旧 app.py；初始化会清空当前业务数据并恢复 seed</span>
+python init_db.py
+python rag_index.py rebuild
+python app.py</code></pre>
+  <table>
+    <tr><th>可重复运行依据</th><th>内容</th></tr>
+    <tr><td><code>requirements.txt</code></td><td>固定 Flask、SeekDB、pyseekdb、文档解析等依赖</td></tr>
+    <tr><td><code>schema.sql + seed.sql</code></td><td>重建 14 张表和 3 个视图；恢复 6 名教师、25 名学生（共 31 个账户）、12 门课、20 份教师公共资料、10 篇学生笔记、3 篇教师备课笔记、6 条选课履历和 12 条初始问答</td></tr>
+    <tr><td><code>seed_docs/ + rag_index.py rebuild</code></td><td>从同一批资料正文和笔记重新生成向量片段与 BM25 词项，避免依赖某次手工操作后的数据库快照</td></tr>
+    <tr><td>浏览器入口</td><td><code>http://localhost:5000</code>；登录页为 <code>/login</code></td></tr>
+  </table>
+  <p class="note">已经完成初始化后，日常只需激活虚拟环境并运行 <code>python app.py</code>；只有需要恢复初始数据时才重新执行 <code>init_db.py</code>。嵌入式 SeekDB 是单写者，初始化和全量重建前必须先停止 Web 服务。</p>
+
+  <h3>11.2 演示账号与入口</h3>
+  <div class="callout green">
+    <b>演示账号：</b>学生 <code>202700130103 / q103</code>（备选 202700130104 / q104）；
+    教师 <code>T1002 / q002</code>；满员课程「编译原理」5/5；入口 <code>/login</code>。
+  </div>
+</section>
+
+<!-- ================= 12 ================= -->
+<section id="s12">
+  <div class="sec-head"><span class="sec-no">12</span><h2>常见追问（数据库相关）</h2></div>
+
+  <details class="qa"><summary>为什么用 SeekDB 而不是 MySQL？</summary>
+    <div class="ans">SeekDB 兼容 MySQL 语法，同时提供 VECTOR 列和 BM25 倒排能力；业务表、向量、倒排可以在同一个库里，权限过滤也能一条 SQL 完成。</div></details>
+
+  <details class="qa"><summary>学生退课后，他的问答引用会怎样？</summary>
+    <div class="ans">历史 qa_log / qa_citation 保留作为记录；但再次检索时权限 SQL 按 active 选课过滤，退课课程的公共资料不再进入候选；本人在该课程上传的私有学习资料和笔记仍由 <code>owner_id + private</code> 分支保留。</div></details>
+
+  <details class="qa"><summary>删除资料后，旧引用还在吗？</summary>
+    <div class="ans">历史问答的引用快照保留便于审计；但 chunk 被清理且检索做存活校验，新问题不会再召回它，打开原文页会 404。</div></details>
+
+  <details class="qa"><summary>学生自己上传的学习资料也参与问答吗？</summary>
+    <div class="ans">参与。学生私有资料和笔记分别在 <code>student_material / student_note</code> 落库后，都在 <code>doc_chunk</code> 中标记 <code>owner_id=本人</code>、<code>visibility='private'</code>；检索 SQL 的第二个 OR 分支不区分 <code>source_type</code>，因此本人私有资料和本人笔记都会进入候选集。
+      其他学生的私有资料、笔记以及教师，都不会命中这些片段。注意当前“修改资料”指改标题和简介，若要换原文件需删除后重新上传。</div></details>
+
+  <details class="qa"><summary>事务隔离级别为什么选 READ COMMITTED？</summary>
+    <div class="ans">对应教材第 13 章 SQL-92 规范；避免脏读，同时事务能读到别人已提交的最新数据，行锁再补上可串行化的缺口。</div></details>
+
+  <details class="qa"><summary>为什么 account.username 唯一，但 real_name 不加唯一约束？</summary>
+    <div class="ans">唯一的是登录名（学号/工号），用于登录和关联；真实姓名允许重名，两个"张查理"可以各自用自己的学号登录。</div></details>
+
+  <details class="qa"><summary>doc_chunk 的冗余字段是不是破坏范式？</summary>
+    <div class="ans">是反规范化，换一条 SQL 完成权限过滤。一致性靠资料/笔记增删时的同步维护 + 软删除双保险。</div></details>
+
+  <details class="qa"><summary>学生的选课总学分存在哪张表里？</summary>
+    <div class="ans">两个维度，别混在一起：<b>累计总学分</b>存在 <code>student.total_credits</code>，选课、退课时在同一个事务里加减，首页直接读；
+      <b>每学期 20 学分上限</b>不能用它判断，因为那是按学期算的，仍然按目标学期对 <code>enrollment + course</code> 实时 SUM。
+      另外有视图 <code>v_student_credits</code> 把缓存值和现算值并排输出，两者不等就说明漏了维护，正常应恒等。</div></details>
+
+  <details class="qa"><summary>为什么把用户、资料、笔记都按角色拆表？</summary>
+    <div class="ans">账号侧是<b>超类-子类</b>：<code>account</code> 放登录和公共属性，<code>student</code> / <code>teacher</code> 用同主键一对一继承，
+      学生的累计学分、教师职称各有落点，学号工号唯一性仍由 <code>account</code> 主键保证。
+      资料笔记侧是<b>把可见性从状态列变成结构约束</b>：公开还是私有由落在哪张表决定，
+      "学生资料被标成公开"这种非法状态在结构上就不可能出现；
+      上传者外键也能精确指向 teacher 或 student，不会出现归属人角色对不上的脏数据。
+      代价是表变多、检索来源从一个变成四个，靠 <code>doc_chunk.source_type</code> 一一对应来消化。</div></details>
+
+  <div class="foot">
+    项目说明书 · 数据库课程大作业 · 可离线打开 / 打印 · 数据以当前实现为准
+  </div>
+</section>
+
+</div>
+</main>
+</div>
+
+<script>
+(function () {
+  // 复制
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.dataset.copy);
+      if (!el) return;
+      var text = el.innerText;
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = old; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () { fallback(text, done); });
+      } else { fallback(text, done); }
+    });
+  });
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // 数据表浏览器
+  var TABLES = {
+    account: {
+      label: "account", count: 31, purpose: "账户超类：教师 / 学生共用，登录只查这张表",
+      note: "password_hash 存加盐哈希，样例中不展示；学号与工号在这里天然不重名。",
+      columns: [
+        ["username","VARCHAR(50)","PK，学号/工号；NOT NULL、唯一"],
+        ["password_hash","VARCHAR(255)","NOT NULL（哈希，不展示）"],
+        ["role","VARCHAR(20)","CHECK：teacher / student"],
+        ["real_name","VARCHAR(50)","NOT NULL"],
+        ["email","VARCHAR(100)","可空"],
+        ["created_at","DATETIME","默认当前时间"]
+      ],
+      sampleCols: ["username","role","real_name","email"],
+      rows: [
+        ["T1001","teacher","刘博","T1001@school.edu"],
+        ["T1002","teacher","陈娟","T1002@school.edu"],
+        ["202700130101","student","王爱丽","202700130101@school.edu"]
+      ]
+    },
+    student: {
+      label: "student", count: 25, purpose: "学生子类：专业、年级、累计总学分",
+      note: "主键 username 同时是指向 account 的外键（一对一继承）；total_credits 由选课/退课事务同步维护。",
+      columns: [
+        ["username","VARCHAR(50)","PK，同时 FK → account.username"],
+        ["major","VARCHAR(100)","专业"],
+        ["grade","VARCHAR(20)","年级"],
+        ["total_credits","DECIMAL(5,1)","累计已选学分（缓存值），CHECK >= 0"],
+        ["created_at","DATETIME","默认当前时间"]
+      ],
+      sampleCols: ["username","major","grade","total_credits"],
+      rows: [
+        ["202700130101","计算机科学与技术","2027","17.5"],
+        ["202700130102","计算机科学与技术","2027","11.5"],
+        ["202700130104","计算机科学与技术","2027","13.5"]
+      ]
+    },
+    teacher: {
+      label: "teacher", count: 6, purpose: "教师子类：职称、院系",
+      note: "与 student 一样，用同主键一对一继承 account；课程表的 teacher_id 指向这里。",
+      columns: [
+        ["username","VARCHAR(50)","PK，同时 FK → account.username"],
+        ["title","VARCHAR(50)","职称"],
+        ["department","VARCHAR(100)","院系"],
+        ["created_at","DATETIME","默认当前时间"]
+      ],
+      sampleCols: ["username","title","department"],
+      rows: [
+        ["T1001","副教授","计算机学院"],
+        ["T1002","讲师","计算机学院"],
+        ["T1006","教授","人工智能学院"]
+      ]
+    },
+    course: {
+      label: "course", count: 12, purpose: "课程、容量、学分、学期与状态",
+      note: "容量 9 的数据库原理当前 9/9 已满；编译原理是 5/5 满员演示课。",
+      columns: [
+        ["course_id","INT","PK，自增"],
+        ["name","VARCHAR(100)","NOT NULL"],
+        ["teacher_id","VARCHAR(50)","FK → teacher.username"],
+        ["capacity","INT","NOT NULL，CHECK > 0"],
+        ["credits","DECIMAL(3,1)","NOT NULL，默认 3.0"],
+        ["semester","VARCHAR(20)","NOT NULL"],
+        ["status","VARCHAR(20)","CHECK：active / closed / cancelled"],
+        ["created_at","DATETIME","默认当前时间"]
+      ],
+      sampleCols: ["course_id","name","teacher_id","capacity","credits","semester","status"],
+      rows: [
+        [1,"数据库原理","T1001",9,"3.5","2025-2026-1","active"],
+        [2,"操作系统","T1001",25,"4.0","2025-2026-1","active"],
+        [3,"计算机网络","T1002",40,"3.0","2025-2026-1","active"]
+      ]
+    },
+    enrollment: {
+      label: "enrollment", count: 75, purpose: "学生与课程的 M:N 联系表",
+      note: "UNIQUE(student_id, course_id) 防重复；退课只改 status/dropped_at，不删行。",
+      columns: [
+        ["enrollment_id","INT","PK，自增"],
+        ["student_id","VARCHAR(50)","FK → student.username"],
+        ["course_id","INT","FK → course.course_id"],
+        ["status","VARCHAR(20)","CHECK：active / dropped"],
+        ["enrolled_at","DATETIME","默认当前时间"],
+        ["dropped_at","DATETIME","退课时写入"],
+        ["UNIQUE","(student_id, course_id)","防重复选课"],
+        ["INDEX","idx_enrollment_student / course","按学生、课程查询"]
+      ],
+      sampleCols: ["enrollment_id","student_id","course_id","status","enrolled_at","dropped_at"],
+      rows: [
+        [1,"202700130101",1,"dropped","2026-12-05 19:12:31","2026-12-08 11:02:15"],
+        [2,"202700130102",1,"active","2026-12-05 19:12:31",null],
+        [3,"202700130103",1,"active","2026-12-05 19:12:31",null]
+      ]
+    },
+    teacher_material: {
+      label: "teacher_material", count: 20, purpose: "教师上传的课程公共资料",
+      note: "公开/私有不再用 visibility 列区分，而是由落在哪张表决定；软删除用 status/deleted_at。",
+      columns: [
+        ["material_id","INT","PK，自增"],
+        ["course_id","INT","FK → course.course_id"],
+        ["uploader_id","VARCHAR(50)","FK → teacher.username，须为该课授课教师"],
+        ["title","VARCHAR(255)","NOT NULL"],
+        ["description","TEXT","可空"],
+        ["file_path","VARCHAR(500)","NOT NULL"],
+        ["file_type","VARCHAR(50)","pdf / docx / txt / md"],
+        ["file_size","INT","CHECK：0 ~ 50MB"],
+        ["status","VARCHAR(20)","CHECK：active / deleted"],
+        ["deleted_at","DATETIME","软删除时间"],
+        ["created_at","DATETIME","默认当前时间"],
+        ["updated_at","DATETIME","ON UPDATE 当前时间"]
+      ],
+      sampleCols: ["material_id","course_id","uploader_id","title","file_type","file_size","status"],
+      rows: [
+        [1,1,"T1001","第1章-引言","md",2800,"active"],
+        [2,1,"T1001","第2章-关系模型","md",4200,"active"],
+        [3,1,"T1001","第3章-索引与查询优化","md",4600,"active"]
+      ]
+    },
+    student_material: {
+      label: "student_material", count: 0, purpose: "学生上传的私有学习资料，仅本人可见",
+      note: "与教师资料分表后，uploader_id 只能指向 student；初始种子库为空，学生选课上传后才有记录。",
+      columns: [
+        ["material_id","INT","PK，自增"],
+        ["course_id","INT","FK → course.course_id"],
+        ["uploader_id","VARCHAR(50)","FK → student.username，须已选该课"],
+        ["title","VARCHAR(255)","NOT NULL"],
+        ["file_type","VARCHAR(50)","pdf / docx / txt / md"],
+        ["file_size","INT","CHECK：0 ~ 50MB"],
+        ["status","VARCHAR(20)","CHECK：active / deleted"]
+      ],
+      sampleCols: ["material_id","course_id","uploader_id","title","file_type","status"],
+      rows: [
+        ["（空）","学生选课后在课程页上传，这里会出现记录","","","",""]
+      ]
+    },
+    student_note: {
+      label: "student_note", count: 10, purpose: "学生私有笔记，仅本人可见",
+      note: "当前库是 seed 的 10 条笔记；外键 CASCADE，学生删除时笔记一起清理。",
+      columns: [
+        ["note_id","INT","PK，自增"],
+        ["student_id","VARCHAR(50)","FK → student.username，ON DELETE CASCADE"],
+        ["course_id","INT","FK → course"],
+        ["title","VARCHAR(255)","NOT NULL"],
+        ["content","TEXT","NOT NULL"],
+        ["created_at","DATETIME","默认当前时间"],
+        ["updated_at","DATETIME","ON UPDATE 当前时间"],
+        ["INDEX","(student_id, course_id)","我的笔记查询"]
+      ],
+      sampleCols: ["note_id","student_id","course_id","title","content"],
+      rows: [
+        [1,"202700130101",1,"数据库-第1章笔记","数据库与文件系统的区别: DB有独立性, 冗余控制, 并发控制..."],
+        [2,"202700130101",2,"OS-进程笔记","进程与线程: 进程是资源分配单位, 线程是调度单位..."],
+        [3,"202700130101",3,"网络-TCP笔记","TCP三次握手: SYN, SYN/ACK, ACK..."],
+        [4,"202700130102",1,"关系代数笔记","五种基本运算: 选择sigma 投影pi 并 差 笛卡尔积..."]
+      ]
+    },
+    teacher_note: {
+      label: "teacher_note", count: 3, purpose: "教师备课笔记，仅本人可见",
+      note: "归属字段是 teacher_id 而不是 student_id，避免出现「笔记作者指向教师」这种无法约束的脏数据。",
+      columns: [
+        ["note_id","INT","PK，自增"],
+        ["teacher_id","VARCHAR(50)","FK → teacher.username，ON DELETE CASCADE"],
+        ["course_id","INT","FK → course"],
+        ["title","VARCHAR(255)","NOT NULL"],
+        ["content","TEXT","NOT NULL"],
+        ["created_at","DATETIME","默认当前时间"],
+        ["updated_at","DATETIME","ON UPDATE 当前时间"],
+        ["INDEX","(teacher_id, course_id)","我的备课笔记查询"]
+      ],
+      sampleCols: ["note_id","teacher_id","course_id","title","content"],
+      rows: [
+        [1,"T1001",1,"数据库原理-备课要点","第3章重点讲清 B+树索引为什么适合范围查询..."],
+        [2,"T1002",3,"计算机网络-实验设计","TCP 拥塞控制实验沿用 BBR 案例..."],
+        [3,"T1003",4,"数据结构-易错点","平衡二叉树旋转是学生最容易错的点..."]
+      ]
+    },
+    doc_chunk: {
+      label: "doc_chunk", count: 231, purpose: "RAG 的检索片段、向量与权限三元组",
+      note: "embedding 是 VECTOR(384)，样例不展开；一个资料/笔记通常切成多个 chunk。",
+      columns: [
+        ["chunk_id","INT","PK，自增"],
+        ["source_type","VARCHAR(20)","CHECK：teacher_material / student_material / student_note / teacher_note"],
+        ["source_id","INT","对应来源表的主键"],
+        ["owner_id","VARCHAR(50)","上传者 / 笔记作者的 account.username"],
+        ["course_id","INT","所属课程"],
+        ["visibility","VARCHAR(20)","CHECK：course / private"],
+        ["chunk_index","INT","同来源内的序号"],
+        ["content","TEXT","片段正文"],
+        ["embedding","VECTOR(384)","向量（不展示）"],
+        ["created_at","DATETIME","默认当前时间"],
+        ["UNIQUE","(source_type, source_id, chunk_index)","防重复切块"],
+        ["INDEX","(course_id, owner_id, visibility)","权限过滤核心索引"]
+      ],
+      sampleCols: ["chunk_id","source_type","source_id","owner_id","course_id","visibility","chunk_index","content"],
+      rows: [
+        [1,"student_note",1,"202700130101",1,"private",0,"数据库-第1章笔记 数据库与文件系统的区别..."],
+        [2,"student_note",2,"202700130101",2,"private",0,"OS-进程笔记 进程与线程..."],
+        [3,"student_note",3,"202700130101",3,"private",0,"网络-TCP笔记 TCP三次握手..."]
+      ]
+    },
+    chunk_term: {
+      label: "chunk_term", count: 10405, purpose: "关键词倒排表，BM25 的词法分支",
+      note: "中文按二元组切词，英文/数字按词；chunk 删除时外键级联清理，避免脏词项。",
+      columns: [
+        ["chunk_id","INT","PK 的一部分；FK → doc_chunk，CASCADE"],
+        ["term","VARCHAR(50)","词项（中文二元组 / 英文词）"],
+        ["tf","INT","词频，默认 1"],
+        ["PRIMARY KEY","(chunk_id, term)","同片段同词只保留一条"],
+        ["INDEX","idx_term","按词项召回候选"]
+      ],
+      sampleCols: ["chunk_id","term","tf"],
+      rows: [
+        [1,"db",1],
+        [1,"三级",1],
+        [1,"与文",1],
+        [1,"件系",1],
+        [1,"余控",1]
+      ]
+    },
+    qa_log: {
+      label: "qa_log", count: 21, purpose: "问答历史：问题、回答、提问人",
+      note: "回答可能是 LLM 生成，也可能是无 Key 时的抽取式摘要；样例截断。",
+      columns: [
+        ["qa_id","INT","PK，自增"],
+        ["asker_id","VARCHAR(50)","FK → account.username（师生都可提问）"],
+        ["question","TEXT","NOT NULL"],
+        ["answer","TEXT","NOT NULL"],
+        ["created_at","DATETIME","默认当前时间"]
+      ],
+      sampleCols: ["qa_id","asker_id","question","answer"],
+      rows: [
+        [4000015,"202700130101","王小明 自我讲解 范式冲突标记","（当前未启用大模型，以下为基于检索的摘要）..."],
+        [4000014,"202700130101","什么是TCP三次握手","（当前未启用大模型，以下为基于检索的摘要）..."]
+      ]
+    },
+    qa_citation: {
+      label: "qa_citation", count: 45, purpose: "回答的引用快照，支持回原文",
+      note: "用 source_type + source_id + chunk_index 做稳定锚点；chunk_id 只是软关联。",
+      columns: [
+        ["qa_id","INT","PK 的一部分；FK → qa_log，CASCADE"],
+        ["source_type","VARCHAR(20)","CHECK：四类来源表名"],
+        ["source_id","INT","资料或笔记 id"],
+        ["chunk_index","INT","片段序号"],
+        ["chunk_id","INT NULL","当时的 chunk，软关联"],
+        ["content_snippet","VARCHAR(200)","引用片段快照"],
+        ["PRIMARY KEY","(qa_id, source_type, source_id, chunk_index)","同回答同来源只记一次"],
+        ["INDEX","(source_type, source_id)","按来源查引用"]
+      ],
+      sampleCols: ["qa_id","source_type","source_id","chunk_index","chunk_id","content_snippet"],
+      rows: [
+        [4000015,"teacher_material",18,6,211,"示方法有逻辑表示、语义网络、产生式规则..."],
+        [4000015,"teacher_material",18,1,206,"感知、推理、学习、规划与自然语言理解..."],
+        [4000015,"teacher_material",2,1,23,"也称为关系，表中的一行称为元组..."],
+      ]
+    },
+    enroll_log: {
+      label: "enroll_log", count: 6, purpose: "选课/退课操作日志（追加式，只增不改不删）",
+      note: "enrollment 只存当前状态，退课后重选会清掉 dropped_at；本表带课程名/学分/学期快照，完整保留选→退→重选时间线。",
+      columns: [
+        ["log_id","INT","PK，自增"],
+        ["student_id","VARCHAR(50)","FK → student.username，CASCADE"],
+        ["course_id","INT","FK → course"],
+        ["action","VARCHAR(20)","CHECK：enroll / drop"],
+        ["action_at","DATETIME","操作时间，默认当前时间"],
+        ["course_name","VARCHAR(100)","当时课程名快照"],
+        ["credits","DECIMAL(3,1)","当时学分快照"],
+        ["semester","VARCHAR(20)","当时学期快照"],
+        ["INDEX","idx_enroll_log_student_time","按学生 + 时间倒序查履历"]
+      ],
+      sampleCols: ["log_id","student_id","course_id","action","action_at","course_name"],
+      rows: [
+        [1,"202700130102",6,"enroll","2026-09-01 09:00:00","计算机组成原理"],
+        [2,"202700130102",6,"drop","2026-09-05 14:20:00","计算机组成原理"],
+        [3,"202700130102",6,"enroll","2026-09-10 11:05:00","计算机组成原理"]
+      ]
+    },
+    v_course_stats: {
+      label: "v_course_stats", count: null, purpose: "课程容量统计视图（不存数据）",
+      note: "LEFT JOIN + GROUP BY 的封装；已选 0 的课程也会保留。",
+      columns: [
+        ["course_id","INT","课程 id"],
+        ["name","VARCHAR","课程名"],
+        ["teacher_id","VARCHAR(50)","授课教师的 teacher.username"],
+        ["semester","VARCHAR","学期"],
+        ["credits","DECIMAL","学分"],
+        ["capacity","INT","容量"],
+        ["enrolled","BIGINT","已选人数（COUNT）"],
+        ["remaining","BIGINT","剩余名额"]
+      ],
+      sampleCols: ["course_id","name","credits","capacity","enrolled","remaining"],
+      rows: [
+        [1,"数据库原理","3.5",9,9,0],
+        [2,"操作系统","4.0",25,6,19],
+        [3,"计算机网络","3.0",40,5,35]
+      ]
+    },
+    v_material_stats: {
+      label: "v_material_stats", count: null, purpose: "按课程 + 文件类型统计教师资料数量与大小",
+      note: "只统计 teacher_material 中 status='active' 的资料；file_type 分组，便于教师看资料结构。",
+      columns: [
+        ["course_id","INT","课程 id"],
+        ["course_name","VARCHAR","课程名"],
+        ["file_type","VARCHAR","文件类型"],
+        ["cnt","BIGINT","该类型资料数"],
+        ["total_size","BIGINT","总字节数"]
+      ],
+      sampleCols: ["course_id","course_name","file_type","cnt","total_size"],
+      rows: [
+        [1,"数据库原理","md",4,"14900"],
+        [1,"数据库原理","ppt",1,"727552"],
+        [2,"操作系统","md",2,"7200"],
+        [3,"计算机网络","md",4,"14600"]
+      ]
+    },
+    v_student_credits: {
+      label: "v_student_credits", count: null, purpose: "学分缓存对账视图：存的值 vs 现算的值",
+      note: "cached_total 是 student.total_credits，recomputed_total 由 enrollment+course 现算；两者必须恒等，不等就是某次选课/退课漏了维护缓存。",
+      columns: [
+        ["username","VARCHAR(50)","学号"],
+        ["real_name","VARCHAR(50)","姓名"],
+        ["cached_total","DECIMAL","student 表里的缓存学分"],
+        ["recomputed_total","DECIMAL","从选课记录现算的学分"]
+      ],
+      sampleCols: ["username","real_name","cached_total","recomputed_total"],
+      rows: [
+        ["202700130101","王爱丽","17.5","17.5"],
+        ["202700130102","张查理","11.5","11.5"],
+        ["202700130104","赵艾米","13.5","13.5"]
+      ]
+    }
+  };
+  var ORDER = ["account","student","teacher","course","enrollment","enroll_log","teacher_material","student_material","student_note","teacher_note","doc_chunk","chunk_term","qa_log","qa_citation","v_course_stats","v_material_stats","v_student_credits"];
+  var tabsEl = document.getElementById("tbTabs");
+  var panelEl = document.getElementById("tbPanel");
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function cell(v) {
+    return v === null || v === undefined ? '<span class="tb-null">NULL</span>' : esc(v);
+  }
+  function drawTable(key) {
+    var d = TABLES[key];
+    if (!d || !panelEl) return;
+    tabsEl.querySelectorAll(".tb-tab").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.table === key);
+      b.setAttribute("aria-selected", b.dataset.table === key ? "true" : "false");
+    });
+    var schema = '<table><thead><tr><th>字段</th><th>类型</th><th>约束 / 说明</th></tr></thead><tbody>';
+    d.columns.forEach(function (c) {
+      schema += "<tr><td><code>" + esc(c[0]) + "</code></td><td>" + esc(c[1]) + "</td><td>" + esc(c[2]) + "</td></tr>";
+    });
+    schema += "</tbody></table>";
+
+    var sample = '<table class="tb-sample"><thead><tr>';
+    d.sampleCols.forEach(function (c) { sample += "<th>" + esc(c) + "</th>"; });
+    sample += "</tr></thead><tbody>";
+    d.rows.forEach(function (r) {
+      sample += "<tr>";
+      r.forEach(function (v) { sample += "<td>" + cell(v) + "</td>"; });
+      sample += "</tr>";
+    });
+    sample += "</tbody></table>";
+
+    panelEl.innerHTML =
+      '<div class="tb-head"><span class="tb-title">' + esc(d.label) + '</span>' +
+      '<span class="tb-count">' + (d.count === null ? "视图" : d.count + " 行") + '</span>' +
+      '<span class="tb-purpose">' + esc(d.purpose) + '</span></div>' +
+      '<div class="tb-note">' + esc(d.note) + '</div>' +
+      '<div class="tb-grid"><div><h4>字段定义</h4>' + schema + '</div>' +
+      '<div><h4>当前库样例（截断）</h4>' + sample + '</div></div>';
+  }
+
+  if (tabsEl && panelEl) {
+    ORDER.forEach(function (key) {
+      var d = TABLES[key];
+      var b = document.createElement("button");
+      b.className = "tb-tab";
+      b.type = "button";
+      b.dataset.table = key;
+      b.setAttribute("role", "tab");
+      b.innerHTML = esc(d.label) + '<span class="n">' + (d.count === null ? "view" : d.count) + "</span>";
+      b.addEventListener("click", function () { drawTable(key); });
+      tabsEl.appendChild(b);
+    });
+    drawTable("course");
+  }
+
+  // 搜索过滤
+  var input = document.getElementById('filter');
+  var hint = document.getElementById('filterHint');
+  var items = Array.prototype.slice.call(document.querySelectorAll('.card[data-search], details.qa'));
+  items.forEach(function (el) { el.dataset.text = (el.textContent || '').toLowerCase(); });
+  if (input) {
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      var shown = 0;
+      items.forEach(function (el) {
+        var hit = !q || el.dataset.text.indexOf(q) >= 0;
+        el.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      if (hint) hint.textContent = q ? ('匹配 ' + shown + ' 条') : '输入关键词过滤卡片';
+    });
+  }
+
+  // 目录高亮
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        links.forEach(function (a) { a.classList.remove('active'); });
+        var a = map[en.target.id];
+        if (a) a.classList.add('active');
+      });
+    }, { rootMargin: '-12% 0px -72% 0px', threshold: 0 });
+    document.querySelectorAll('section[id]').forEach(function (s) { obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

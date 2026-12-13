@@ -1,6 +1,272 @@
 # 题目二 ER 图与关系模式
 
-## Mermaid ER 图 (可在 Markdown 预览中直接渲染)
+> 本文分两层，讲解顺序**先文字、后图形**：
+> - **一、Chen 表示法 ER 图**：课程验收要求的**概念模型**（矩形实体、菱形联系、椭圆属性、主键下划线、联系标注基数）；
+> - **二、实现层表结构关系图**：Mermaid `erDiagram`，与 `schema.sql` 逐表一一对应，用来讲主外键、约束、索引。
+>
+> 两层不要混讲：Chen 图里不出现字段类型、不出现外键列名，只回答「有哪些实体、实体之间是什么联系、基数是几」。
+
+## 一、Chen 表示法 ER 图
+
+### 1. 图例
+
+| 记号 | 含义 | 本项目示例 |
+|---|---|---|
+| 矩形 | 实体 | 账户、课程、学生笔记 |
+| 菱形 | 联系 | 选课、授课、上传、引用 |
+| 椭圆 | 属性 | 学号、学分、状态 |
+| 椭圆内下划线 | 主键属性 | <u>username</u>、<u>course_id</u> |
+| 连线上的 1 / N / M | 基数（1 端、多端、多对多） | 教师 1:N 课程；学生 M:N 课程 |
+
+> 说明：Mermaid 没有原生椭圆，属性统一用**圆角椭圆**表示，主键在椭圆内加下划线；
+> 多对多联系在关系模式落地时拆成独立的表（如「选课」→ `enrollment`），这一点在第 3 张图的说明里点出来。
+
+### 2. 实体与属性（先文字，后图形）
+
+| 实体 | 主键 | 主要属性 | 说明 |
+|---|---|---|---|
+| 账户 account | <u>username</u> 学号/工号 | password_hash、role、real_name、email | 登录超类，师生共用一张表，学号/工号唯一性由主键保证 |
+| 学生 student | <u>username</u>（同为外键） | major、grade、total_credits | 账户的子类，1:1 同主键；total_credits 是累计学分缓存 |
+| 教师 teacher | <u>username</u>（同为外键） | title、department | 账户的子类，1:1 同主键 |
+| 课程 course | <u>course_id</u> | name、capacity、credits、semester、status | 教师开课；capacity>0 由 CHECK 约束 |
+| 选退履历 enroll_log | <u>log_id</u> | action、action_at、course_name、credits、semester | 追加式审计表，快照课程名/学分/学期 |
+| 教师资料 teacher_material | <u>material_id</u> | title、file_type、file_size、status | 恒为课程公开资料 |
+| 学生资料 student_material | <u>material_id</u> | title、file_type、file_size、status | 恒为私有，仅上传者可见 |
+| 学生笔记 student_note | <u>note_id</u> | title、content | 恒为私有，仅本人可见 |
+| 教师笔记 teacher_note | <u>note_id</u> | title、content | 教师备课笔记，恒为私有 |
+| 知识片段 doc_chunk | <u>chunk_id</u> | source_type、source_id、owner_id、course_id、visibility、chunk_index、content、embedding | 检索地基：向量 + 权限字段同表 |
+| 倒排词项 chunk_term | <u>chunk_id</u> + <u>term</u>（复合） | tf | 关键词检索的词法索引 |
+| 问答记录 qa_log | <u>qa_id</u> | question、answer、created_at | 师生都可提问 |
+| 引用快照 qa_citation | <u>qa_id</u> + <u>source_type</u> + <u>source_id</u> + <u>chunk_index</u> | chunk_id（软关联）、content_snippet | 引用溯源快照，不随索引重建丢失 |
+
+### 3. 联系与基数（先文字，后图形）
+
+| 联系 | 参与实体 | 基数 | 落地位置 |
+|---|---|---|---|
+| 继承 | 账户 — 学生 | 1 : 1 | student.username 同主键指向 account |
+| 继承 | 账户 — 教师 | 1 : 1 | teacher.username 同主键指向 account |
+| 授课 | 教师 — 课程 | 1 : N | course.teacher_id |
+| 选课 | 学生 — 课程 | M : N | 落地为 `enrollment` 表：status、enrolled_at、dropped_at，且 UNIQUE(student_id, course_id) |
+| 记录 | 学生 — 选退履历 | 1 : N | enroll_log.student_id |
+| 对应 | 课程 — 选退履历 | 1 : N | enroll_log.course_id |
+| 上传 | 教师 — 教师资料 | 1 : N | teacher_material.uploader_id |
+| 归属 | 课程 — 教师资料 | 1 : N | teacher_material.course_id |
+| 上传 | 学生 — 学生资料 | 1 : N | student_material.uploader_id |
+| 归属 | 课程 — 学生资料 | 1 : N | student_material.course_id |
+| 撰写 | 学生 — 学生笔记 | 1 : N | student_note.student_id |
+| 关联 | 课程 — 学生笔记 | 1 : N | student_note.course_id |
+| 撰写 | 教师 — 教师笔记 | 1 : N | teacher_note.teacher_id |
+| 关联 | 课程 — 教师笔记 | 1 : N | teacher_note.course_id |
+| 切分 | 四类资料/笔记 — 知识片段 | 1 : N | doc_chunk(source_type, source_id) |
+| 提问 | 账户 — 问答记录 | 1 : N | qa_log.asker_id |
+| 引用 | 问答记录 — 知识片段 | M : N | 落地为 `qa_citation` 快照（含片段序号与摘要） |
+
+### 4. 图 1：账户 / 学生 / 教师（超类—子类）
+
+账户是超类，学生、教师各自与账户构成 1:1 的「继承」联系，主键同名（学号 / 工号）。
+
+```mermaid
+flowchart TB
+  classDef ent fill:#fdf6e3,stroke:#8c6d3f,stroke-width:2px,color:#2b2118
+  classDef rel fill:#e8f1e4,stroke:#4b6b46,stroke-width:2px,color:#22301f
+  classDef attr fill:#ffffff,stroke:#b9a48a,stroke-width:1px,color:#3a3128
+
+  ACC[账户 account]:::ent
+  STU[学生 student]:::ent
+  TEA[教师 teacher]:::ent
+  R1{继承}:::rel
+  R2{继承}:::rel
+
+  ACC ---|1| R1 ---|1| STU
+  ACC ---|1| R2 ---|1| TEA
+
+  A1([<u>username</u>]):::attr
+  A2([password_hash]):::attr
+  A3([role]):::attr
+  A4([real_name]):::attr
+  A5([email]):::attr
+  ACC --- A1
+  ACC --- A2
+  ACC --- A3
+  ACC --- A4
+  ACC --- A5
+
+  S1([<u>username</u>]):::attr
+  S2([major]):::attr
+  S3([grade]):::attr
+  S4([total_credits]):::attr
+  STU --- S1
+  STU --- S2
+  STU --- S3
+  STU --- S4
+
+  T1([<u>username</u>]):::attr
+  T2([title]):::attr
+  T3([department]):::attr
+  TEA --- T1
+  TEA --- T2
+  TEA --- T3
+```
+
+### 5. 图 2：课程、选课与选退履历
+
+「选课」在学生与课程之间是 **M:N** 的菱形联系；关系模式落地时拆成 `enrollment` 表，
+联系自身的属性（状态、选课时间、退课时间）随表一起落地。退选履历是独立实体，按时间留痕。
+
+```mermaid
+flowchart TB
+  classDef ent fill:#fdf6e3,stroke:#8c6d3f,stroke-width:2px,color:#2b2118
+  classDef rel fill:#e8f1e4,stroke:#4b6b46,stroke-width:2px,color:#22301f
+  classDef attr fill:#ffffff,stroke:#b9a48a,stroke-width:1px,color:#3a3128
+
+  STU[学生]:::ent
+  TEA[教师]:::ent
+  CRS[课程 course]:::ent
+  LOG[选退履历 enroll_log]:::ent
+  R_T{授课}:::rel
+  R_P{选课}:::rel
+  R_L1{记录}:::rel
+  R_L2{对应}:::rel
+
+  TEA ---|1| R_T ---|N| CRS
+  STU ---|M| R_P ---|N| CRS
+  STU ---|1| R_L1 ---|N| LOG
+  CRS ---|1| R_L2 ---|N| LOG
+
+  C1([<u>course_id</u>]):::attr
+  C2([name]):::attr
+  C3([credits]):::attr
+  C4([capacity]):::attr
+  C5([semester]):::attr
+  CRS --- C1
+  CRS --- C2
+  CRS --- C3
+  CRS --- C4
+  CRS --- C5
+
+  P1([status 在修/已退]):::attr
+  P2([enrolled_at]):::attr
+  P3([dropped_at]):::attr
+  R_P --- P1
+  R_P --- P2
+  R_P --- P3
+
+  L1([<u>log_id</u>]):::attr
+  L2([action 选/退]):::attr
+  L3([action_at]):::attr
+  L4([course_name 快照]):::attr
+  L5([credits 快照]):::attr
+  LOG --- L1
+  LOG --- L2
+  LOG --- L3
+  LOG --- L4
+  LOG --- L5
+```
+
+### 6. 图 3：资料与笔记（可见性由「在哪种表里」决定）
+
+教师资料、学生资料、学生笔记、教师笔记是**四个独立实体**，不再共用一个 `visibility` 属性：
+教师资料恒为课程公开，其余三类恒为私有。这比「一列可空状态位」更难写错。
+
+```mermaid
+flowchart TB
+  classDef ent fill:#fdf6e3,stroke:#8c6d3f,stroke-width:2px,color:#2b2118
+  classDef rel fill:#e8f1e4,stroke:#4b6b46,stroke-width:2px,color:#22301f
+  classDef attr fill:#ffffff,stroke:#b9a48a,stroke-width:1px,color:#3a3128
+
+  CRS[课程]:::ent
+  TEA[教师]:::ent
+  STU[学生]:::ent
+  TM[教师资料]:::ent
+  SM[学生资料]:::ent
+  SN[学生笔记]:::ent
+  TN[教师笔记]:::ent
+
+  R1{上传}:::rel
+  R2{归属}:::rel
+  R3{上传}:::rel
+  R4{归属}:::rel
+  R5{撰写}:::rel
+  R6{关联}:::rel
+  R7{撰写}:::rel
+  R8{关联}:::rel
+
+  TEA ---|1| R1 ---|N| TM
+  CRS ---|1| R2 ---|N| TM
+  STU ---|1| R3 ---|N| SM
+  CRS ---|1| R4 ---|N| SM
+  STU ---|1| R5 ---|N| SN
+  CRS ---|1| R6 ---|N| SN
+  TEA ---|1| R7 ---|N| TN
+  CRS ---|1| R8 ---|N| TN
+
+  M1([<u>material_id</u>]):::attr
+  M2([title]):::attr
+  M3([status 有效/已删]):::attr
+  TM --- M1
+  TM --- M2
+  TM --- M3
+
+  N1([<u>note_id</u>]):::attr
+  N2([title]):::attr
+  N3([content]):::attr
+  SN --- N1
+  SN --- N2
+  SN --- N3
+```
+
+### 7. 图 4：知识片段与问答引用（RAG 的落点）
+
+四类资料/笔记「切分」成知识片段（1:N）；问答记录与知识片段之间是 M:N 的「引用」联系，
+关系模式里落地为带快照属性的 `qa_citation`，这样重建索引也不会丢历史引用。
+
+```mermaid
+flowchart TB
+  classDef ent fill:#fdf6e3,stroke:#8c6d3f,stroke-width:2px,color:#2b2118
+  classDef rel fill:#e8f1e4,stroke:#4b6b46,stroke-width:2px,color:#22301f
+  classDef attr fill:#ffffff,stroke:#b9a48a,stroke-width:1px,color:#3a3128
+
+  SRC[资料 / 笔记（四类）]:::ent
+  CH[知识片段 doc_chunk]:::ent
+  QA[问答记录 qa_log]:::ent
+  ACC[账户]:::ent
+  R_C1{切分}:::rel
+  R_C2{引用}:::rel
+  R_C3{提问}:::rel
+
+  SRC ---|1| R_C1 ---|N| CH
+  QA ---|M| R_C2 ---|N| CH
+  ACC ---|1| R_C3 ---|N| QA
+
+  K1([<u>chunk_id</u>]):::attr
+  K2([source_type 四类来源]):::attr
+  K3([visibility 公开/私有]):::attr
+  K4([embedding VECTOR 384]):::attr
+  CH --- K1
+  CH --- K2
+  CH --- K3
+  CH --- K4
+
+  Q1([<u>qa_id</u>]):::attr
+  Q2([question]):::attr
+  Q3([answer]):::attr
+  QA --- Q1
+  QA --- Q2
+  QA --- Q3
+
+  U1([<u>source_type</u>]):::attr
+  U2([<u>source_id</u>]):::attr
+  U3([<u>chunk_index</u>]):::attr
+  U4([content_snippet 快照]):::attr
+  R_C2 --- U1
+  R_C2 --- U2
+  R_C2 --- U3
+  R_C2 --- U4
+```
+
+## 二、实现层表结构关系图（Mermaid erDiagram）
+
+> 上一层回答「是什么关系」，这一层回答「关系落在哪些列、约束、索引上」，与 `schema.sql` 逐表对应。
 
 ```mermaid
 erDiagram
@@ -174,7 +440,7 @@ erDiagram
     }
 ```
 
-## 超类 / 子类映射说明
+## 三、超类 / 子类映射说明
 
 `account` 是超类，只放**登录与公共属性**（账号、密码散列、角色、姓名、邮箱）；
 `student` / `teacher` 是一对一子类，用**同主键**（学号 / 工号）指向 `account`，存放角色专有属性。
@@ -192,7 +458,7 @@ erDiagram
 `qa_log.asker_id` 指向超类 `account`，因为**教师和学生都会提问**；如果把提问人指向某个子类，
 就会出现"一半提问者的外键无法约束"的问题。
 
-## 两类关系
+## 四、两类关系
 
 ### 业务关系
 - 教师 —— 1:N —— 课程（course.teacher_id → teacher.username）
@@ -218,7 +484,7 @@ erDiagram
 而是**由所在表决定**——教师资料表里不可能出现私有记录，学生资料表里也不可能出现公共记录，
 非法组合在结构上就不存在了。
 
-## 关系模式
+## 五、关系模式
 
 ### 函数依赖与范式
 - `account.username → password_hash, role, real_name, email, created_at`（BCNF）
@@ -253,7 +519,7 @@ erDiagram
 
 这与 `doc_chunk` 的冗余字段是同一类权衡：**读远多于写时，用空间和写入复杂度换读取路径的简洁**。
 
-## 索引设计
+## 六、索引设计
 
 | 索引 | 字段 | 理由 |
 |---|---|---|
@@ -271,7 +537,7 @@ erDiagram
 | idx_chunk_source       | doc_chunk(source_type, source_id) | 资料/笔记变更时，定位待失效 chunk |
 | idx_term               | chunk_term(term) | 混合检索的关键词分支：按词项定位候选 chunk |
 
-## 视图
+## 七、视图
 
 | 视图 | 作用 |
 |---|---|

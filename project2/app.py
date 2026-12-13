@@ -887,7 +887,7 @@ def material_download(kind, material_id):
         abort(404)
     if kind == "student" and m[4] != u[0]:
         abort(403)                       # 学生私有学习资料, 他人不可下载
-    if kind == "student":
+    if u[1] == "student":
         if not is_enrolled(m[1], u[0]):
             abort(403)
     else:

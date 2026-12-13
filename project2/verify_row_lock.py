@@ -64,6 +64,7 @@ def cleanup_courses(course_ids):
         cur = c.cursor()
         for cid in course_ids:
             cur.execute(f"DELETE FROM enrollment WHERE course_id={cid}")
+            cur.execute(f"DELETE FROM enroll_log WHERE course_id={cid}")
             cur.execute(f"DELETE FROM course WHERE course_id={cid}")
 
 

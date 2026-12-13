@@ -315,149 +315,149 @@ erDiagram
     qa_log    ||--o{ qa_citation : "被引用"
 
     account {
-        varchar username      PK "学号/工号"
-        varchar password_hash NOT NULL
-        varchar role          NOT NULL CHECK(teacher|student)
-        varchar real_name     NOT NULL
+        varchar username PK "学号/工号"
+        varchar password_hash "NOT NULL"
+        varchar role "NOT NULL CHECK(teacher|student)"
+        varchar real_name "NOT NULL"
         varchar email
         datetime created_at
     }
 
     student {
-        varchar username      PK FK→account
+        varchar username PK, FK "→account"
         varchar major
         varchar grade
-        decimal total_credits NOT NULL DEFAULT 0 "累计学分缓存"
+        decimal total_credits "NOT NULL DEFAULT 0 累计学分缓存"
         datetime created_at
     }
 
     teacher {
-        varchar username   PK FK→account
+        varchar username PK, FK "→account"
         varchar title
         varchar department
         datetime created_at
     }
 
     course {
-        int     course_id  PK AUTO_INCREMENT
-        varchar name       NOT NULL
-        varchar teacher_id FK→teacher NOT NULL
-        int     capacity   NOT NULL DEFAULT 30 CHECK(>0)
-        decimal credits    NOT NULL
-        varchar semester   NOT NULL
-        varchar status     NOT NULL CHECK(active|closed|cancelled)
+        int     course_id PK "AUTO_INCREMENT"
+        varchar name "NOT NULL"
+        varchar teacher_id FK "→teacher NOT NULL"
+        int     capacity "NOT NULL DEFAULT 30 CHECK(>0)"
+        decimal credits "NOT NULL"
+        varchar semester "NOT NULL"
+        varchar status "NOT NULL CHECK(active|closed|cancelled)"
         datetime created_at
     }
 
     enrollment {
-        int     enrollment_id PK AUTO_INCREMENT
-        varchar student_id    FK→student NOT NULL
-        int     course_id     FK→course NOT NULL
-        varchar status        NOT NULL DEFAULT active CHECK(active|dropped)
+        int     enrollment_id PK "AUTO_INCREMENT"
+        varchar student_id FK "→student NOT NULL"
+        int     course_id FK "→course NOT NULL"
+        varchar status "NOT NULL DEFAULT active CHECK(active|dropped)"
         datetime enrolled_at
         datetime dropped_at
-        unique  student_id_course_id UNIQUE(student_id, course_id)
+        unique  student_id_course_id "UNIQUE(student_id, course_id)"
     }
 
     enroll_log {
-        int     log_id      PK AUTO_INCREMENT
-        varchar student_id  FK→student NOT NULL
-        int     course_id   FK→course NOT NULL
-        varchar action      NOT NULL CHECK(enroll|drop)
-        datetime action_at  NOT NULL
-        varchar course_name NOT NULL "课程名快照"
-        decimal credits     NOT NULL "学分快照"
-        varchar semester    NOT NULL "学期快照"
+        int     log_id PK "AUTO_INCREMENT"
+        varchar student_id FK "→student NOT NULL"
+        int     course_id FK "→course NOT NULL"
+        varchar action "NOT NULL CHECK(enroll|drop)"
+        datetime action_at "NOT NULL"
+        varchar course_name "NOT NULL 课程名快照"
+        decimal credits "NOT NULL 学分快照"
+        varchar semester "NOT NULL 学期快照"
         varchar remark
     }
 
     teacher_material {
-        int     material_id PK AUTO_INCREMENT
-        int     course_id   FK→course NOT NULL
-        varchar uploader_id FK→teacher NOT NULL
-        varchar title       NOT NULL
+        int     material_id PK "AUTO_INCREMENT"
+        int     course_id FK "→course NOT NULL"
+        varchar uploader_id FK "→teacher NOT NULL"
+        varchar title "NOT NULL"
         text    description
-        varchar file_path   NOT NULL
-        varchar file_type   NOT NULL
-        int     file_size   NOT NULL CHECK(>=0 AND <=50MB)
-        varchar status      NOT NULL DEFAULT active CHECK(active|deleted)
+        varchar file_path "NOT NULL"
+        varchar file_type "NOT NULL"
+        int     file_size "NOT NULL CHECK(>=0 AND <=50MB)"
+        varchar status "NOT NULL DEFAULT active CHECK(active|deleted)"
         datetime deleted_at
         datetime created_at
         datetime updated_at
     }
 
     student_material {
-        int     material_id PK AUTO_INCREMENT
-        int     course_id   FK→course NOT NULL
-        varchar uploader_id FK→student NOT NULL
-        varchar title       NOT NULL
+        int     material_id PK "AUTO_INCREMENT"
+        int     course_id FK "→course NOT NULL"
+        varchar uploader_id FK "→student NOT NULL"
+        varchar title "NOT NULL"
         text    description
-        varchar file_path   NOT NULL
-        varchar file_type   NOT NULL
-        int     file_size   NOT NULL CHECK(>=0 AND <=50MB)
-        varchar status      NOT NULL DEFAULT active CHECK(active|deleted)
+        varchar file_path "NOT NULL"
+        varchar file_type "NOT NULL"
+        int     file_size "NOT NULL CHECK(>=0 AND <=50MB)"
+        varchar status "NOT NULL DEFAULT active CHECK(active|deleted)"
         datetime deleted_at
         datetime created_at
         datetime updated_at
     }
 
     student_note {
-        int     note_id    PK AUTO_INCREMENT
-        varchar student_id FK→student NOT NULL
-        int     course_id  FK→course NOT NULL
-        varchar title      NOT NULL
-        text    content    NOT NULL
+        int     note_id PK "AUTO_INCREMENT"
+        varchar student_id FK "→student NOT NULL"
+        int     course_id FK "→course NOT NULL"
+        varchar title "NOT NULL"
+        text    content "NOT NULL"
         datetime created_at
         datetime updated_at
     }
 
     teacher_note {
-        int     note_id    PK AUTO_INCREMENT
-        varchar teacher_id FK→teacher NOT NULL
-        int     course_id  FK→course NOT NULL
-        varchar title      NOT NULL
-        text    content    NOT NULL
+        int     note_id PK "AUTO_INCREMENT"
+        varchar teacher_id FK "→teacher NOT NULL"
+        int     course_id FK "→course NOT NULL"
+        varchar title "NOT NULL"
+        text    content "NOT NULL"
         datetime created_at
         datetime updated_at
     }
 
     doc_chunk {
-        int     chunk_id    PK AUTO_INCREMENT
-        varchar source_type NOT NULL CHECK(teacher_material|student_material|student_note|teacher_note)
-        int     source_id   NOT NULL
-        varchar owner_id    NOT NULL
-        int     course_id   NOT NULL
-        varchar visibility  NOT NULL CHECK(course|private)
-        int     chunk_index NOT NULL
-        text    content     NOT NULL
-        vector  embedding   NOT NULL VECTOR(384)
+        int     chunk_id PK "AUTO_INCREMENT"
+        varchar source_type "NOT NULL CHECK(teacher_material|student_material|student_note|teacher_note)"
+        int     source_id "NOT NULL"
+        varchar owner_id "NOT NULL"
+        int     course_id "NOT NULL"
+        varchar visibility "NOT NULL CHECK(course|private)"
+        int     chunk_index "NOT NULL"
+        text    content "NOT NULL"
+        vector  embedding "NOT NULL VECTOR(384)"
         datetime created_at
-        unique  source_type_id_idx UNIQUE(source_type, source_id, chunk_index)
-        index   idx_course_owner   INDEX(course_id, owner_id, visibility)
-        index   idx_source         INDEX(source_type, source_id)
+        unique  source_type_id_idx "UNIQUE(source_type, source_id, chunk_index)"
+        index   idx_course_owner "INDEX(course_id, owner_id, visibility)"
+        index   idx_source "INDEX(source_type, source_id)"
     }
 
     chunk_term {
-        int     chunk_id PK FK→doc_chunk NOT NULL
-        varchar term     PK NOT NULL
-        int     tf       NOT NULL
-        index   idx_term INDEX(term)
+        int     chunk_id PK, FK "→doc_chunk NOT NULL"
+        varchar term PK "NOT NULL"
+        int     tf "NOT NULL"
+        index   idx_term "INDEX(term)"
     }
 
     qa_log {
-        int     qa_id    PK AUTO_INCREMENT
-        varchar asker_id FK→account NOT NULL
-        text    question NOT NULL
-        text    answer   NOT NULL
+        int     qa_id PK "AUTO_INCREMENT"
+        varchar asker_id FK "→account NOT NULL"
+        text    question "NOT NULL"
+        text    answer "NOT NULL"
         datetime created_at
     }
 
     qa_citation {
-        int     qa_id        PK FK→qa_log
-        varchar source_type  PK NOT NULL CHECK(四类来源)
-        int     source_id    PK NOT NULL
-        int     chunk_index  PK NOT NULL
-        int     chunk_id     "软关联 doc_chunk, 可空"
+        int     qa_id PK, FK "→qa_log"
+        varchar source_type PK "NOT NULL CHECK(四类来源)"
+        int     source_id PK "NOT NULL"
+        int     chunk_index PK "NOT NULL"
+        int     chunk_id "软关联 doc_chunk, 可空"
         varchar content_snippet "引用片段快照"
     }
 ```

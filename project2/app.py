@@ -325,17 +325,34 @@ def home():
 @login_required
 @role_required("student")
 def enroll(course_id):
-    """验收核心：在一个事务内完成课程校验、重复选课校验、容量控制和学期学分控制。"""
+    """学生选课核心事务：加锁 → 校验 → 写入 → 提交。
+
+    验收讲解按以下七步展开：
+      1. BEGIN：显式开启事务，连接隔离级别为 READ COMMITTED；
+      2. 锁学生行：保护“本学期已选学分”和“累计学分缓存 total_credits”；
+      3. 锁课程行：保护课程容量；固定“学生行 → 课程行”顺序，避免死锁；
+      4. 服务端校验：课程存在且有效、是否重复选课、容量是否已满、学期学分是否超限；
+      5. 业务写入：新增选课记录，或把已退课记录恢复为 active；
+      6. 同步写入：同一事务追加 enroll_log 快照，并更新 student.total_credits；
+      7. COMMIT / ROLLBACK：全部成功才提交，任一步失败都整体回滚。
+    """
     sid = session["username"]
     try:
         with get_conn() as conn:
             cur = conn.cursor()
-            # 显式事务保证所有检查和写入要么一起成功，要么一起回滚。
+            # 显式开启事务：后面的 SELECT ... FOR UPDATE、INSERT、UPDATE、COMMIT
+            # 属于同一个事务边界。get_conn() 建立的连接是 autocommit=True，
+            # 但显式 BEGIN 之后必须由 COMMIT 或 ROLLBACK 结束，避免出现“检查通过
+            # 但只写入一半”的中间状态。
             cur.execute("BEGIN")
             try:
-                # 方案B 行锁: 固定顺序"学生行 -> 课程行", 避免两个事务反向加锁死锁.
-                # 学生行保护"每学期学分上限"和"累计学分缓存 total_credits",
-                # 课程行保护"课程容量".
+                # 加锁顺序固定为“学生行 → 课程行”，所有选课/退课事务都遵守同一顺序，
+                # 不会出现事务 A 持学生锁等课程锁、事务 B 持课程锁等学生锁的循环等待。
+                # 学生行锁的作用：
+                #   - 串行化同一学生的并发选课，保证学期学分 SUM 不会被并发绕过；
+                #   - 保护 student.total_credits 缓存，避免两个事务同时读到旧值后各加一次。
+                # 课程行锁的作用：
+                #   - 串行化同一课程的并发选课，保证“统计人数 → 判断容量 → 写入”原子完成。
                 cur.execute(
                     f"SELECT username FROM student WHERE username='{_esc(sid)}' FOR UPDATE")
                 if cur.fetchone() is None:
@@ -343,6 +360,11 @@ def enroll(course_id):
                     flash("用户不存在", "danger")
                     return redirect(url_for("home"))
 
+                # 锁课程行的同时取出课程名、容量、学分和学期：
+                #   - status='active' 表示课程仍开放，已关闭或取消的课程不允许选；
+                #   - 这里一次性读出后续校验和日志快照要用的字段，避免重复查询；
+                #   - FOR UPDATE 让同一课程的并发选课按顺序执行，后到的事务会等待，
+                #     等前面提交后再重新统计人数，因此不会把容量挤爆。
                 cur.execute(
                     f"SELECT name, capacity, credits, semester FROM course "
                     f"WHERE course_id={course_id} AND status='active' FOR UPDATE")
@@ -356,7 +378,11 @@ def enroll(course_id):
                 course_credits = Decimal(str(cap_row[2]))
                 semester = cap_row[3]
 
-                # 先查历史选课记录：active 表示重复选课，dropped 则可在后面恢复原记录。
+                # 查该学生与该课程的历史选课行。enrollment 上有联合唯一约束
+                # UNIQUE(student_id, course_id)，所以同一门课最多只有一行：
+                #   - status='active'：已经选过，直接拒绝，避免重复占名额；
+                #   - status='dropped'：以前退过课，本次不新插入，而是复用这一行恢复状态，
+                #     这样既满足唯一约束，也能保留原来的选课记录。
                 cur.execute(
                     f"SELECT enrollment_id, status FROM enrollment "
                     f"WHERE student_id={sid} AND course_id={course_id}")
@@ -366,7 +392,9 @@ def enroll(course_id):
                     flash("你已选过该课", "warning")
                     return redirect(url_for("home"))
 
-                # 课程行已锁定，其他选课事务不能插队，因此统计人数后再写入也不会超出容量。
+                # 容量校验必须在课程行锁之后做：此时其他选课事务无法同时基于旧人数
+                # 插入记录，所以“COUNT 当前有效人数 → 与 capacity 比较 → 写入”是一段
+                # 不会被打断的临界区。已选人数达到容量时直接回滚，不产生选课记录。
                 cur.execute(
                     f"SELECT COUNT(*) FROM enrollment "
                     f"WHERE course_id={course_id} AND status='active'")
@@ -376,7 +404,10 @@ def enroll(course_id):
                     flash("该课已满", "danger")
                     return redirect(url_for("home"))
 
-                # 按目标课程所在学期统计 active 选课学分，恰好到上限仍允许
+                # 按“目标课程所在学期”统计该学生已选课程的学分，而不是统计全部学期：
+                #   - e.status='active' 和 c.status='active' 只统计仍然有效的选课与课程；
+                #   - 联表 course 是为了拿到每门课的 credits，再求和；
+                #   - 判断条件是 after_credits > limit，所以恰好等于上限时仍允许选课。
                 cur.execute(_fmt("""
                 SELECT COALESCE(SUM(c.credits), 0)
                 FROM enrollment e
@@ -395,31 +426,42 @@ def enroll(course_id):
                     return redirect(url_for("home"))
 
                 if existing is not None:
-                    # 退课后重新选: 复用原记录 (UNIQUE 约束不允许重复插入)
+                    # 以前退过课：复用原 enrollment 行，把状态恢复为 active。
+                    # 不能直接 INSERT，否则会违反 UNIQUE(student_id, course_id)；
+                    # enrolled_at 刷新为本次选课时间，dropped_at 清空。
                     cur.execute(
-                        f"UPDATE enrollment SET status='active', dropped_at=NULL "
+                        f"UPDATE enrollment SET status='active', "
+                        f"enrolled_at=CURRENT_TIMESTAMP, dropped_at=NULL "
                         f"WHERE enrollment_id={existing[0]}")
                 else:
+                    # 首次选课：插入一条新的选课记录，初始状态就是 active。
                     cur.execute(
                         f"INSERT INTO enrollment (student_id, course_id, status) "
                         f"VALUES ({sid}, {course_id}, 'active')")
-                # 选课成功即追加一条日志 (与业务写入同一事务, 回滚时日志也一起撤销).
-                # 快照课程名/学分/学期: 即使以后课程改名改学分, 历史记录仍准确.
+                # 追加一条选课履历。这里保存课程名、学分、学期“快照”，而不是只存
+                # course_id：以后课程改名、改学分或换学期，历史履历仍然反映当时的真实值。
+                # 该 INSERT 与上面的 enrollment 写入处于同一事务，回滚时日志一起撤销，
+                # 不会出现“课没选上却多了一条履历”的情况。
                 cur.execute(_fmt(
                     "INSERT INTO enroll_log "
                     "(student_id, course_id, action, course_name, credits, semester) "
                     "VALUES (%s, %s, 'enroll', %s, %s, %s)",
                     (sid, course_id, course_name, course_credits, semester)))
-                # 累计学分缓存与选课记录在同一事务内维护: 回滚时缓存一起回滚,
-                # 不会出现"课选上了但总学分没加"的不一致。
+                # 维护 student.total_credits 累计学分缓存。它和 enrollment 在同一事务内
+                # 更新，失败时一起回滚，所以不会出现“选课成功但总学分没加”的不一致。
+                # 学生行锁已经保证同一学生的并发选课不会同时修改这个缓存。
                 cur.execute(
                     f"UPDATE student SET total_credits = total_credits + {course_credits} "
                     f"WHERE username='{_esc(sid)}'")
-                # 所有校验和写入均成功才提交；任一异常都会在下方统一回滚。
+                # 所有校验和写入都成功后提交。提交之后，enrollment、enroll_log 和
+                # student.total_credits 三处修改才对其他事务可见，形成原子结果。
                 cur.execute("COMMIT")
                 flash(f"选课成功 (当前选课数 {current+1}/{capacity}，"
                       f"{semester} 学期学分 {after_credits}/{credit_limit})", "success")
             except Exception as e:
+                # 事务体内任何一步抛出异常（SQL 错误、约束冲突等）都在这里统一回滚：
+                # enrollment、enroll_log、student.total_credits 的修改一起撤销，
+                # 数据库回到本次选课之前的状态，不留下半笔业务数据。
                 cur.execute("ROLLBACK")
                 raise
     except Exception as e:
@@ -432,15 +474,29 @@ def enroll(course_id):
 @login_required
 @role_required("student")
 def drop(course_id):
-    """退课采用软删除，保留历史记录；加锁顺序与选课一致，避免相向等待。"""
+    """学生退课核心事务：软删除选课记录，并同步扣减累计学分。
+
+    处理流程与选课保持对称：
+      1. BEGIN 开启事务；
+      2. 按“学生行 → 课程行”的相同顺序加锁，避免与选课事务相向等待；
+      3. 校验课程存在、该学生确实有 active 的选课记录；
+      4. 把 enrollment.status 改为 dropped，并记录退课时间 dropped_at；
+      5. 同一事务扣减 student.total_credits，并追加一条 action='drop' 的履历；
+      6. 全部成功才 COMMIT，失败整体 ROLLBACK。
+    退课不做物理删除，因为 enrollment 需要保留“曾经选过”的关系，
+    完整选退时间线由只追加的 enroll_log 负责。
+    """
     sid = session["username"]
     try:
         with get_conn() as conn:
             cur = conn.cursor()
+            # 与选课相同的事务边界：显式 BEGIN 后由 COMMIT / ROLLBACK 结束。
             cur.execute("BEGIN")
             try:
-                # 与选课共用同一把锁顺序: 学生行 -> 课程行.
-                # 学生行保证退课后的学分统计与选课互斥; 课程行保证释放的名额对其他事务可见.
+                # 加锁顺序必须与 enroll 完全一致：先学生行，再课程行。
+                #   - 学生行锁：让退课扣学分与选课加学分互斥，防止并发下缓存算错；
+                #   - 课程行锁：让退课释放名额与选课占用名额互斥，
+                #     保证其他事务看到的人数与容量判断一致。
                 cur.execute(
                     f"SELECT username FROM student WHERE username='{_esc(sid)}' FOR UPDATE")
                 cur.fetchone()
@@ -453,6 +509,8 @@ def drop(course_id):
                     flash("课程不存在", "danger")
                     return redirect(url_for("home"))
 
+                # 只有存在 active 的选课记录才允许退课：
+                # 未选过、已退过或记录不存在的请求都在这里回滚，避免重复扣学分。
                 cur.execute(
                     f"SELECT enrollment_id FROM enrollment "
                     f"WHERE student_id={sid} AND course_id={course_id} AND status='active'")
@@ -460,22 +518,28 @@ def drop(course_id):
                     cur.execute("ROLLBACK")
                     flash("未选过该课", "warning")
                     return redirect(url_for("home"))
+                # 软删除：只把状态改为 dropped 并记录退课时间，不删除 enrollment 行。
+                # 这样唯一约束仍然生效，将来重选可以复用这条记录。
                 cur.execute(
                     f"UPDATE enrollment SET status='dropped', dropped_at=CURRENT_TIMESTAMP "
                     f"WHERE student_id={sid} AND course_id={course_id}")
-                # 退课同步扣减累计学分缓存, 与学生行锁配合保证不会扣成负数
+                # 同步扣减累计学分缓存。课程学分以加锁后读到的 course_row[1] 为准；
+                # 学生行锁保证并发退课不会把 total_credits 扣成负数或重复扣减。
                 cur.execute(
                     f"UPDATE student SET total_credits = total_credits - "
                     f"{Decimal(str(course_row[1]))} WHERE username='{_esc(sid)}'")
-                # 退课成功即追加一条日志, 与业务 UPDATE 同一事务.
+                # 追加退课履历。与选课一样保存课程名、学分、学期快照，
+                # 并且与上面的 UPDATE 处于同一事务：退课失败时日志一起回滚。
                 cur.execute(_fmt(
                     "INSERT INTO enroll_log "
                     "(student_id, course_id, action, course_name, credits, semester) "
                     "VALUES (%s, %s, 'drop', %s, %s, %s)",
                     (sid, course_id, course_row[0], Decimal(str(course_row[1])), course_row[2])))
+                # 状态修改、学分扣减、履历写入都成功后统一提交。
                 cur.execute("COMMIT")
                 flash("已退课", "info")
             except Exception as e:
+                # 任一步失败都整体回滚，学分不会被扣掉一半，也不会只改状态不写履历。
                 cur.execute("ROLLBACK")
                 raise
     except Exception as e:
@@ -488,10 +552,14 @@ def drop(course_id):
 @login_required
 @role_required("student")
 def enrollments():
-    """学生端选课履历: 从 enroll_log 还原完整的选/退时间线.
+    """学生端选课履历：从 enroll_log 还原完整的选 / 退时间线。
 
-    enrollment 表只反映当前状态, 退课后重选会丢失中间事件;
-    这里查追加式日志表, 即使选→退→重选多次也能逐条列出.
+    为什么查日志表而不是只看 enrollment：
+      - enrollment 一行只表示“当前状态”，退课后重选会覆盖上一次的 dropped_at；
+      - enroll_log 是只追加的事件表，每次选课、退课都新增一行，并保存当时的
+        课程名、学分和学期快照；
+      - 因此同一门课即使“选 → 退 → 重选”多次，也能按时间倒序完整展示每条事件。
+    子查询 current_status 只是顺便带出该课程此刻的最终状态，方便页面标注。
     """
     u = current_user()
     rows = query("""
@@ -522,13 +590,26 @@ def enrollments():
 
 # ============================================================
 # P7: 教师课程管理 / 资料修改 / 个人信息 / 条件查询
+# 本段负责教师建课与改课、课程详情的可见性判断，以及后续资料、
+# 笔记和个人信息的维护。所有写操作都在服务端校验角色与课程归属，
+# 不依赖前端隐藏按钮。
 # ============================================================
 @app.route("/courses/new", methods=["GET", "POST"])
 @login_required
 @role_required("teacher")
 def course_new():
+    """教师新建课程：GET 渲染空表单，POST 校验后写入 course 表。
+
+    服务端校验顺序：
+      1. 课程名不能为空；
+      2. 容量、学分必须能转成数字；
+      3. 容量限制 1-500，学分限制 0-20，拒绝负值或异常大值；
+      4. 全部通过后以当前教师工号作为 teacher_id 插入，状态设为 active。
+    这样即使绕过前端直接提交，也不会把非法课程写进数据库。
+    """
     u = current_user()
     if request.method == "POST":
+        # 从表单读取原始字符串，统一去掉首尾空格；学期为空时给一个默认值。
         name = request.form.get("name", "").strip()
         capacity = request.form.get("capacity", "").strip()
         credits = request.form.get("credits", "3.0").strip()
@@ -537,16 +618,21 @@ def course_new():
             flash("课程名称不能为空", "warning")
         else:
             try:
+                # 表单传来的都是字符串，先转成数值，转换失败说明输入非法。
                 capacity = int(capacity)
                 credits = float(credits)
             except ValueError:
                 flash("容量与学分必须是数字", "warning")
             else:
+                # 数值范围校验：容量必须为正且不超过 500，学分必须在 0-20 之间。
+                # 这些约束与数据库 CHECK 相呼应，但服务端要先给出友好提示。
                 if not (0 < capacity <= 500):
                     flash("容量需在 1-500 之间", "warning")
                 elif not (0 < credits <= 20):
                     flash("学分需在 0-20 之间", "warning")
                 else:
+                    # teacher_id 取自当前登录教师，而不是表单参数，
+                    # 防止教师伪造成其他工号把课程挂到别人名下。
                     execute("""
                     INSERT INTO course (name, teacher_id, capacity, credits, semester, status)
                     VALUES (%s, %s, %s, %s, %s, 'active')
@@ -560,17 +646,28 @@ def course_new():
 @login_required
 @role_required("teacher")
 def course_edit(course_id):
+    """教师编辑自己负责的课程。
+
+    处理流程：
+      1. 先按主键查课程：不存在返回 404，非本人课程返回 403；
+      2. GET 直接渲染表单；POST 先校验名称、状态、容量、学分；
+      3. 在事务中锁课程行，与选课事务互斥，再统计当前已选人数；
+      4. 容量不能小于已选人数，否则回滚并提示；
+      5. 校验全部通过才 UPDATE，提交后返回首页。
+    """
     u = current_user()
     c = query("""
     SELECT course_id, name, capacity, credits, semester, status
     FROM course WHERE course_id=%s
     """, (course_id,), fetch="one")
     # 先区分“资源不存在”和“无权修改”：前者返回 404，后者返回 403。
+    # 这样既不会把 403 误报成 404，也不会向非授课教师暴露可编辑表单。
     if c is None:
         abort(404)
     if not is_my_course(course_id, u[0]):
         abort(403)
     if request.method == "POST":
+        # 读取并清洗表单字段；学期为空时沿用课程原来的学期。
         name = request.form.get("name", "").strip()
         capacity = request.form.get("capacity", "").strip()
         credits = request.form.get("credits", "").strip()
@@ -582,6 +679,7 @@ def course_edit(course_id):
         except ValueError:
             flash("容量与学分必须是数字", "warning")
         else:
+            # 逐项校验：名称非空、状态只能是三种合法值、容量和学分在合理范围。
             if not name:
                 flash("课程名称不能为空", "warning")
             elif status not in ("active", "closed", "cancelled"):
@@ -597,17 +695,22 @@ def course_edit(course_id):
                     try:
                         # 锁课程行, 与选课事务互斥: 防止"教师缩容量"和"学生选课"交错,
                         # 导致 capacity 被改到小于当前已选人数.
+                        # 锁的顺序与选课事务一致（学生行 → 课程行中的课程行部分），
+                        # 这样两边不会反向等待。
                         cur.execute(
                             f"SELECT course_id FROM course WHERE course_id={course_id} FOR UPDATE")
                         cur.fetchone()
+                        # 在锁内统计当前有效选课人数，作为容量下限。
                         cur.execute(
                             f"SELECT COUNT(*) FROM enrollment "
                             f"WHERE course_id={course_id} AND status='active'")
                         enrolled = cur.fetchone()[0]
                         if capacity < enrolled:
+                            # 缩小容量不能把已有学生挤掉，直接回滚并提示实际人数。
                             cur.execute("ROLLBACK")
                             flash(f"容量不能小于当前已选人数（{enrolled} 人）", "warning")
                         else:
+                            # 名称、容量、学分、学期、状态一起更新，提交后对其他事务可见。
                             cur.execute(_fmt("""
                             UPDATE course SET name=%s, capacity=%s, credits=%s, semester=%s, status=%s
                             WHERE course_id=%s
@@ -616,6 +719,7 @@ def course_edit(course_id):
                             flash("课程信息已更新", "success")
                             return redirect(url_for("home"))
                     except Exception:
+                        # 更新失败整体回滚，课程保持修改前的值。
                         cur.execute("ROLLBACK")
                         raise
     return render_template("course_form.html", user=u, course=c)
@@ -637,7 +741,12 @@ def course_detail(course_id):
         abort(404)
     owner = (u[1] == "teacher" and is_my_course(course_id, u[0]))
     enrolled = is_enrolled(course_id, u[0]) if u[1] == "student" else False
-    # 只有授课教师或已选课学生才能看到资料清单 (未选课仍可浏览课程信息以便选课)
+    # 资料可见性由“课程归属”和“有效选课”两个业务条件决定：
+    #   - 授课教师 owner=True：可以查看并管理自己课程的公共资料；
+    #   - 已选课学生 enrolled=True：可以查看该课程的教师公共资料；
+    #   - 未选课学生两者都为 False：仍能浏览课程基本信息以便选课，
+    #     但不会查询、也不会渲染资料清单，避免未授权内容进入页面。
+    # 这是服务端查询前的判断，不是前端拿到数据后再隐藏。
     can_view_materials = owner or enrolled
     materials = []
     kw = request.args.get("q", "").strip()
@@ -658,14 +767,17 @@ def course_detail(course_id):
     notes = []
     my_materials = []
     if u[1] == "student":
-        # 学生个人笔记: 只在 student_note 里, 且只查本人
+        # 学生个人笔记只从 student_note 查询，并且 WHERE 固定带 student_id=本人。
+        # 其他学生即使选了同一门课，也不会出现在这个结果集中；
+        # 私有性由 SQL 条件保证，而不是靠模板里判断后隐藏。
         notes = query("""
         SELECT note_id, title, content, created_at, updated_at
         FROM student_note WHERE student_id = %s AND course_id = %s
         ORDER BY updated_at DESC
         """, (u[0], course_id))
         if enrolled:
-            # 学生自己上传的私有学习资料: 只在 student_material 里
+            # 学生自己上传的私有学习资料：同时限定 course_id、uploader_id 和有效状态。
+            # uploader_id=本人 是私有隔离的关键条件，他人上传的资料不会被查出来。
             my_materials = query("""
             SELECT material_id, title, description, file_type, file_size, created_at
             FROM student_material
@@ -673,7 +785,8 @@ def course_detail(course_id):
             ORDER BY created_at DESC
             """, (course_id, u[0]))
     elif owner:
-        # 教师备课笔记: 只在 teacher_note 里, 仅授课教师本人可见
+        # 教师备课笔记：只查 teacher_note，并且限定 teacher_id=当前教师。
+        # 即使教师负责同一门课，也只能看到自己写的笔记，不共享其他教师的私人内容。
         notes = query("""
         SELECT note_id, title, content, created_at, updated_at
         FROM teacher_note WHERE teacher_id = %s AND course_id = %s
@@ -682,7 +795,10 @@ def course_detail(course_id):
     note_kind = "teacher" if u[1] == "teacher" else "student"
     enroll_count = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
                          (course_id,), fetch="one")[0]
-    # 授课教师可见选课学生名单 (学生之间互相不可见)
+    # 选课学生名单只给授课教师看：
+    #   - owner=True 才执行这段查询，学生请求不会拿到名单数据；
+    #   - 这里是页面首屏渲染用的名单，后续自动刷新走下面的 roster API；
+    #   - 学生之间互相不可见，教师也只能看到自己课程的名单。
     roster = []
     if owner:
         roster = query("""
@@ -701,7 +817,13 @@ def course_detail(course_id):
 @app.route("/api/courses/<int:course_id>/roster")
 @login_required
 def course_roster_api(course_id):
-    """授课教师轮询选课名单, 用于详情页自动刷新 (仅本人课程)."""
+    """教师轮询选课名单的 JSON 接口（仅本人课程）。
+
+    权限判断放在返回数据之前：
+      - 只有 role='teacher' 且 is_my_course() 为真才继续；
+      - 其他角色、或其他教师的课程直接 abort(403)，不返回任何名单；
+      - 因此学生即使手动输入接口地址，也拿不到教师端名单数据。
+    """
     u = current_user()
     if u[1] != "teacher" or not is_my_course(course_id, u[0]):
         abort(403)
@@ -761,10 +883,19 @@ def _ext_of(filename):
 @app.route("/courses/<int:course_id>/materials/upload", methods=["POST"])
 @login_required
 def material_upload(course_id):
-    """教师给自教课程上传公开资料; 已选课学生上传自己的私有学习资料."""
+    """上传教学资料：教师传课程公共资料，学生传自己的私有学习资料。
+
+    落到哪张表完全由服务端角色决定，客户端改表单参数也换不了表：
+      - 教师 → teacher_material（课程公共资料，选课学生可见）；
+      - 学生 → student_material（个人私有资料，只有上传者本人可见）。
+    上传前依次校验课程归属 / 有效选课、文件类型白名单、文件大小；
+    文件写盘成功后才写数据库，写库失败会删除已保存的文件，避免孤儿文件。
+    """
     u = current_user()
-    # 落到哪张表由服务端按角色决定: 教师 → teacher_material(公共),
-    # 学生 → student_material(私有)。客户端改表单也换不了表。
+    # 表名由服务端按角色和归属决定，不能由请求参数指定：
+    #   - 教师必须先通过 is_my_course()，只能给自己负责的课程上传；
+    #   - 学生必须先通过 is_enrolled()，没选课不能上传该课资料；
+    #   - kind 同时用于后续索引重建（teacher_material / student_material）。
     if u[1] == "teacher":
         if not is_my_course(course_id, u[0]):
             abort(403)
@@ -782,11 +913,15 @@ def material_upload(course_id):
         flash("请选择要上传的文件", "warning")
         return redirect(url_for("course_detail", course_id=course_id))
 
+    # 文件类型白名单校验：只允许课程资料常见格式，避免上传可执行文件。
+    # 同时前端 accept 只是体验优化，真正的拦截在服务端这里。
     ext = _ext_of(f.filename)
     if ext not in ALLOWED_EXT:
         flash(f"不支持的文件类型 .{ext}，仅允许 {', '.join(sorted(ALLOWED_EXT))}", "danger")
         return redirect(url_for("course_detail", course_id=course_id))
 
+    # 文件大小校验：空文件和超过 20MB 的文件都拒绝入库，
+    # 413 全局异常处理还会兜住超过请求体上限的情况。
     f.seek(0, os.SEEK_END)
     size = f.tell()
     f.seek(0)
@@ -802,6 +937,8 @@ def material_upload(course_id):
     abs_path = os.path.join(UPLOAD_DIR, stored)
     rel_path = os.path.relpath(abs_path, BASE_DIR)
     try:
+        # 先保存文件到 uploads 目录，再用 uuid 生成不冲突的存储名；
+        # 数据库里保存相对路径，便于项目整体迁移。
         f.save(abs_path)
         mid = execute_and_lastid(f"""
             INSERT INTO {table}
@@ -810,11 +947,14 @@ def material_upload(course_id):
             VALUES (%s, %s, %s, %s, %s, %s, %s, 'active')
         """, (course_id, u[0], title or f.filename, desc, rel_path, ext, size))
     except Exception as e:
+        # 写库失败时删除刚保存的文件，避免磁盘上留下没有业务记录的孤儿文件。
         if os.path.exists(abs_path):
-            os.remove(abs_path)          # 入库失败不留孤儿文件
+            os.remove(abs_path)
         flash(f"上传失败: {e}", "danger")
         return redirect(url_for("course_detail", course_id=course_id))
 
+    # 入库成功后立即建立检索分块：资料内容 / 标题进入 doc_chunk 和 chunk_term，
+    # 这样 RAG 问答能马上检索到新资料。索引失败不阻断上传，由 _try_index 兜底。
     _try_index(rag_index.reindex_material, mid, kind)   # P4: 上传成功即建索引
     flash("资料上传成功", "success")
     return redirect(url_for("course_detail", course_id=course_id))
@@ -823,8 +963,15 @@ def material_upload(course_id):
 @app.route("/materials/<kind>/<int:material_id>/delete", methods=["POST"])
 @login_required
 def material_delete(kind, material_id):
-    """软删除: 只改 status, 文件保留 (P4 同步失效 chunk).
-    教师可删自己课程的资料; 学生可删自己上传的私有资料."""
+    """软删除资料：只把 status 改为 deleted，文件保留在磁盘上。
+
+    权限检查顺序：
+      1. 资料必须存在且当前为 active，否则 404；
+      2. 上传者必须等于当前用户，否则 403；
+      3. 教师还必须是自己负责的课程，学生还必须仍在选该课。
+    删除后同步清理 doc_chunk 分块，避免已删除内容继续被 RAG 检索；
+    检索 SQL 里的来源存活条件还会做第二层兜底。
+    """
     table = _material_table(kind)
     u = current_user()
     m = query(f"SELECT material_id, course_id, uploader_id FROM {table} "
@@ -832,13 +979,19 @@ def material_delete(kind, material_id):
     if m is None:
         abort(404)
     if m[2] != u[0]:
+        # 只允许上传者本人删除；学生之间的私有资料互相不可操作。
         abort(403)
     if kind == "teacher" and not is_my_course(m[1], u[0]):
+        # 教师即使知道 material_id，也不能删除其他教师课程下的资料。
         abort(403)
     if kind == "student" and not is_enrolled(m[1], u[0]):
+        # 学生退课后不再拥有该课私有资料的管理权限。
         abort(403)
+    # 软删除：保留行和文件，只改状态与删除时间，便于审计与误删恢复。
     execute(f"UPDATE {table} SET status='deleted', deleted_at=CURRENT_TIMESTAMP "
             f"WHERE material_id=%s", (material_id,))
+    # 同步失效对应的知识分块：先删 chunk_term，再删 doc_chunk，
+    # 保证删除后的资料不会继续出现在 RAG 检索候选集中。
     _try_index(rag_index.delete_chunks, f"{kind}_material", material_id)  # P4: 失效 chunk
     flash("资料已删除", "info")
     return redirect(url_for("course_detail", course_id=m[1]))
@@ -847,7 +1000,11 @@ def material_delete(kind, material_id):
 @app.route("/materials/<kind>/<int:material_id>/edit", methods=["GET", "POST"])
 @login_required
 def material_edit(kind, material_id):
-    """修改资料标题/简介 (教师改自己课程的; 学生改自己上传的私有资料)."""
+    """修改资料标题与简介（教师改自己课程的，学生改自己上传的私有资料）。
+
+    与删除共用同一套归属校验：先 404 判断资源是否存在，再 403 判断上传者、
+    课程归属或有效选课。标题和简介会参与检索，因此修改成功后需要重建分块。
+    """
     table = _material_table(kind)
     u = current_user()
     m = query(f"SELECT material_id, course_id, uploader_id, title, description "
@@ -878,7 +1035,12 @@ def material_edit(kind, material_id):
 @app.route("/materials/<kind>/<int:material_id>/download")
 @login_required
 def material_download(kind, material_id):
-    """下载权限: 学生必须已选该课 (私有资料仅上传者本人); 教师必须是该课授课教师."""
+    """下载资料前的权限校验。
+
+    学生：必须仍在该课的有效选课关系中；如果下载的是学生私有资料，
+          还必须是上传者本人，其他人的私有资料一律 403。
+    教师：只能下载自己负责课程下的资料，不能跨课程下载。
+    """
     table = _material_table(kind)
     u = current_user()
     m = query(f"SELECT material_id, course_id, file_path, status, uploader_id "
@@ -903,7 +1065,13 @@ def material_download(kind, material_id):
 @app.route("/courses/<int:course_id>/notes", methods=["POST"])
 @login_required
 def note_create(course_id):
-    """学生写课程笔记; 教师写自己的备课笔记。落到哪张表由角色决定。"""
+    """新建课程笔记：教师写备课笔记，学生写个人学习笔记。
+
+    落表规则与资料一致，由服务端角色决定：
+      - 教师 → teacher_note，必须是自己负责的课程；
+      - 学生 → student_note，必须是已选课程。
+    笔记默认私有，只对作者本人可见，并立即建立检索分块供本人 RAG 使用。
+    """
     u = current_user()
     if u[1] == "teacher":
         if not is_my_course(course_id, u[0]):
@@ -929,14 +1097,22 @@ def note_create(course_id):
 @app.route("/notes/<kind>/<int:note_id>/edit", methods=["POST"])
 @login_required
 def note_edit(kind, note_id):
+    """编辑笔记：先按主键查记录，再校验作者是否当前用户。
+
+    这里不依赖前端隐藏编辑按钮：即使手动构造 POST 请求，
+    只要 note 的 teacher_id / student_id 不是本人，就直接 403。
+    标题或正文修改后重建该笔记的分块，保证检索内容与页面一致。
+    """
     table = _note_table(kind)
     owner_col = "teacher_id" if kind == "teacher" else "student_id"
     u = current_user()
+    # 笔记只按主键定位，不先按作者过滤，以便区分“不存在（404）”和“无权限（403）”。
     n = query(f"SELECT note_id, {owner_col}, course_id FROM {table} WHERE note_id=%s",
               (note_id,), fetch="one")
     if n is None:
         abort(404)
     if n[1] != u[0]:
+        # 归属校验放在服务端：他人笔记即使猜中 note_id 也不能修改。
         abort(403)                        # 服务端校验归属, 不依赖前端隐藏按钮
     title = request.form.get("title", "").strip()
     content = request.form.get("content", "").strip()
@@ -953,6 +1129,11 @@ def note_edit(kind, note_id):
 @app.route("/notes/<kind>/<int:note_id>/delete", methods=["POST"])
 @login_required
 def note_delete(kind, note_id):
+    """删除笔记：校验作者本人后物理删除，并同步清理检索分块。
+
+    笔记是纯私有内容，删除采用物理删除；与资料不同，笔记没有需要保留的
+    外部业务引用。删除后对应的 doc_chunk 一并清理，避免继续被本人检索到。
+    """
     table = _note_table(kind)
     owner_col = "teacher_id" if kind == "teacher" else "student_id"
     u = current_user()
@@ -961,7 +1142,9 @@ def note_delete(kind, note_id):
     if n is None:
         abort(404)
     if n[1] != u[0]:
+        # 只能删除自己写的笔记，他人的私有内容不可见也不可操作。
         abort(403)
+    # 物理删除笔记行，再按来源类型 + note_id 清理对应分块。
     execute(f"DELETE FROM {table} WHERE note_id=%s", (note_id,))
     _try_index(rag_index.delete_chunks, f"{kind}_note", note_id)   # P4: 删除即清 chunk
     flash("笔记已删除", "info")
@@ -988,8 +1171,42 @@ def _source_kind_label(source_type):
     }.get(source_type, "未知来源")
 
 
+def _citation_course(source_type, source_id):
+    """历史引用没快照课程名, 按来源表反查; 来源已删除时返回占位符."""
+    prefix = source_type.split("_")[0]
+    if source_type.endswith("_material"):
+        table, key = MATERIAL_KIND_TABLE.get(prefix), "material_id"
+    else:
+        table, key = NOTE_KIND_TABLE.get(prefix), "note_id"
+    if table is None:
+        return "—"
+    row = query(f"SELECT course_id FROM {table} WHERE {key}=%s",
+                (source_id,), fetch="one")
+    if row is None:
+        return "—"
+    crow = query("SELECT name FROM course WHERE course_id=%s", (row[0],), fetch="one")
+    return crow[0] if crow else "—"
+
+
+def _recent_questions(username, limit=10):
+    """最近 N 条提问 (问答页与历史回看页共用)."""
+    return query(
+        "SELECT q.qa_id, q.question, q.created_at, "
+        "(SELECT COUNT(*) FROM qa_citation c WHERE c.qa_id = q.qa_id) AS n_cite "
+        "FROM qa_log q WHERE q.asker_id = %s "
+        f"ORDER BY q.qa_id DESC LIMIT {int(limit)}", (username,))
+
+
 def _rag_scope_stats(u):
-    """权限审计: 当前用户在 SQL 层可检索的范围, 以及被排除的数据量."""
+    """权限审计：统计当前用户在 SQL 层可检索的范围，以及被排除的数据量。
+
+    这些数字不是装饰，而是权限下推的现场证据：
+      - materials / notes / chunks：当前用户有权进入候选集的数量；
+      - ex_notes / ex_chunks：同一批课程中，属于他人的私有笔记与分块数量；
+      - desc：用一句话说明当前角色的检索范围。
+    统计与真正检索使用同一套权限条件，所以页面上的“可检索 / 被排除”
+    能和 RAG 的 WHERE 条件对应起来。
+    """
     uid, role = u[0], u[1]
     if role == "student":
         enrolled = ("SELECT course_id FROM enrollment "
@@ -1044,7 +1261,18 @@ def _rag_scope_stats(u):
 @app.route("/ask", methods=["GET", "POST"])
 @login_required
 def ask():
-    """RAG 问答: 检索(权限下推) → LLM → 落 qa_log + qa_citation → 展示引用."""
+    """RAG 问答主流程：权限内检索 → 组装上下文 → 生成回答 → 问答与引用落库。
+
+    四个阶段对应的验收点：
+      1. 检索：权限条件与来源存活条件直接写进 SQL WHERE，
+         未授权或已删除的资料不会进入 Python 内存；
+      2. 上下文：只为命中的片段补充标题、课程名和来源类型，
+         这些片段全部来自上一步已过滤的结果；
+      3. 生成：有 API Key 调大模型；无 Key 或调用失败时降级为检索摘要；
+      4. 落库：qa_log 与 qa_citation 在同一个事务中写入，
+         引用保存“来源类型 + 来源 ID + 块序号 + 文本快照”，
+         即使以后索引重建，历史回答仍能追溯当时的依据。
+    """
     u = current_user()
     scope = _rag_scope_stats(u)
     question = ""
@@ -1058,12 +1286,15 @@ def ask():
         if not question:
             flash("请输入问题", "warning")
         else:
-            # 1) 检索: 权限过滤与排序在同一条 SQL 内完成, 并记录检索解释
+            # 1) 检索：把当前用户身份传进去，权限过滤、来源存活过滤、
+            #    向量距离排序或 BM25 打分都在 rag_index 内部的 SQL 中完成。
+            #    retrieval 记录实际走了哪个分支、置信度和阈值，供页面“检索审计”展示。
             hits, retrieval = rag_index.retrieve_with_meta(
                 u, question, top_k=ASK_TOP_K, mode=mode)
 
-            # 2) 组装上下文 (附来源标题 / 课程名)
-            # contexts 只来自已完成 SQL 权限过滤的 hits，大模型不会收到无权资料。
+            # 2) 组装上下文：hits 已经过 SQL 权限过滤，因此这里不会出现
+            #    其他学生的私有笔记或未选课程的教师资料。
+            #    每个片段补充来源标题、课程名和中文来源标签，供回答和引用展示。
             contexts = []
             for i, h in enumerate(hits, 1):
                 st, sid, ci, content, owner, cid, vis, chunk_id = h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]
@@ -1085,20 +1316,29 @@ def ask():
                     "distance": h[9] if len(h) > 9 else None,
                 })
 
-            # 3) 调 LLM (无 Key 自动降级为检索摘要)
+            # 3) 生成回答：llm.answer 内部判断是否有可用 Key，
+            #    有 Key 时把上下文拼成提示词调用模型；无 Key 或调用失败时，
+            #    直接基于检索片段生成摘要，保证课堂离线环境也能完整演示链路。
             answer_text, used_llm = llm.answer(question, contexts)
 
-            # 4) 落库: 问答日志 + 引用溯源 (同一事务, 避免"有答案无引用"的半成品)
+            # 4) 落库：问答日志和引用必须一起成功或一起失败。
+            #    先写 qa_log 拿到自增 qa_id，再按 qa_id 写每条 qa_citation；
+            #    如果中途失败，qa_log 也会回滚，不会留下“有答案但没有引用”的记录。
             with get_conn() as conn:
                 cur = conn.cursor()
                 cur.execute("BEGIN")
                 try:
+                    # 先写问答主记录：asker_id 绑定当前登录账号，
+                    # 以后“我的提问”只能按 asker_id 查到本人的历史。
                     cur.execute(_fmt(
                         "INSERT INTO qa_log (asker_id, question, answer) VALUES (%s, %s, %s)",
                         (u[0], question, answer_text)))
                     cur.execute("SELECT LAST_INSERT_ID()")
                     qa_id = cur.fetchone()[0]
-                    # 引用保存“来源类型 + 来源 ID + 块序号”和文本快照；重建索引后历史引用仍可追溯。
+                    # 每条引用保存“来源类型 + 来源 ID + 块序号 + chunk_id + 文本快照”：
+                    #   - 前四项用于回到原资料或原片段；
+                    #   - content_snippet 保存当时的片段文本，即使之后资料被修改、
+                    #     索引被重建甚至原分块被删除，历史回答仍能展示当时的依据。
                     for c in contexts:
                         snippet = (c["content"] or "").replace("\n", " ")[:180]
                         cur.execute(_fmt(
@@ -1109,6 +1349,8 @@ def ask():
                              c["chunk_index"], c["chunk_id"], snippet)))
                     cur.execute("COMMIT")
                 except Exception:
+                    # 任一引用写入失败都整体回滚：不会出现问答主记录存在、
+                    # 但引用缺失或不完整的“半成品”历史。
                     cur.execute("ROLLBACK")
                     raise
 
@@ -1122,17 +1364,68 @@ def ask():
                 "retrieval": retrieval,
             }
 
-    history = query("""
-        SELECT q.qa_id, q.question, q.created_at,
-               (SELECT COUNT(*) FROM qa_citation c WHERE c.qa_id = q.qa_id) AS n_cite
-        FROM qa_log q
-        WHERE q.asker_id = %s
-        ORDER BY q.qa_id DESC LIMIT 10
-    """, (u[0],))
+    history = _recent_questions(u[0])
     return render_template("ask.html", user=u, question=question,
                            result=result, history=history, scope=scope,
                            mode=mode, mode_labels=MODE_LABELS,
                            llm_ready=llm.is_available())
+
+
+@app.route("/ask/<int:qa_id>")
+@login_required
+def ask_detail(qa_id):
+    """回看历史提问: 只能看自己的记录, 答案与引用都取 qa_log / qa_citation 快照."""
+    u = current_user()
+    row = query("SELECT qa_id, question, answer, created_at FROM qa_log "
+                "WHERE qa_id=%s AND asker_id=%s", (qa_id, u[0]), fetch="one")
+    if row is None:
+        abort(404)              # 他人提问一律 404, 不暴露记录是否存在
+
+    # 引用按快照展示: 即使来源被删除或索引重建, 当时的回答与片段仍可追溯
+    cites = query(
+        "SELECT source_type, source_id, chunk_index, chunk_id, content_snippet "
+        "FROM qa_citation WHERE qa_id=%s ORDER BY source_type, source_id, chunk_index",
+        (qa_id,))
+    contexts = []
+    for i, c in enumerate(cites, 1):
+        st, sid, ci, chunk_id = c[0], c[1], c[2], c[3]
+        # chunk_id 只是软关联: 索引重建后可能已指向别的分块, 三元组对不上就不给跳转
+        if chunk_id is not None:
+            alive = query(
+                "SELECT chunk_id FROM doc_chunk WHERE chunk_id=%s AND source_type=%s "
+                "AND source_id=%s AND chunk_index=%s",
+                (chunk_id, st, sid, ci), fetch="one")
+            chunk_id = chunk_id if alive else None
+        contexts.append({
+            "no": i,
+            "chunk_id": chunk_id,     # 可能为空 (索引重建过), 模板里判空再给跳转
+            "chunk_index": ci,
+            "source_type": st,
+            "source_id": sid,
+            "course": _citation_course(st, sid),
+            "kind": _source_kind_label(st),
+            "title": rag_index.get_source_title(st, sid),
+            "content": c[4] or "",
+            "score": None,
+            "distance": None,
+        })
+
+    result = {
+        "qa_id": row[0],
+        "question": row[1],
+        "answer": row[2],
+        "created_at": row[3],
+        "used_llm": None,
+        "contexts": contexts,
+        "mode": None,
+        "mode_label": None,
+        "retrieval": None,        # 历史记录没有当次检索解释, 模板里略过审计块
+        "history_view": True,
+    }
+    return render_template("ask.html", user=u, question=row[1],
+                           result=result, history=_recent_questions(u[0]),
+                           scope=_rag_scope_stats(u), mode="hybrid",
+                           mode_labels=MODE_LABELS, llm_ready=llm.is_available())
 
 
 @app.route("/evidence/<int:chunk_id>")

@@ -1001,6 +1001,16 @@
   white-space: nowrap;
 }
 
+.answer-question {
+  margin: 16px 0 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--seal);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
 .answer-body {
   padding: 20px 0 6px;
   white-space: pre-wrap;

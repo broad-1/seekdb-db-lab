@@ -237,6 +237,12 @@ def _write_chunks(source_type, source_id, owner_id, course_id, visibility, text)
 
 
 def delete_chunks(source_type, source_id):
+    """删除某个来源的全部分块与倒排词项。
+
+    分两步：先按 chunk_id 清 chunk_term，再清 doc_chunk。
+    不依赖数据库外键级联（doc_chunk 与四类来源是多态弱关联），
+    因此在任何环境下都不会残留无主的倒排词项。
+    """
     ensure_chunk_term_table()
     with db.conn() as c:
         cur = c.cursor()
@@ -279,6 +285,9 @@ def reindex_material(material_id, kind="teacher"):
     """
     table = "student_material" if kind == "student" else "teacher_material"
     source_type = f"{kind}_material"
+    # 可见性由来源表决定：
+    #   教师资料 → visibility='course'，进入该课所有已选学生的候选集；
+    #   学生资料 → visibility='private'，只有 owner 本人能检索到。
     visibility = "private" if kind == "student" else "course"
     with db.conn() as c:
         cur = c.cursor()
@@ -340,7 +349,14 @@ def rebuild_all():
 
 # ---- 检索 (P5 复用) ----
 def _perm_where(user):
-    """user = (username, role). 生成权限过滤的 WHERE 片段 (不带外层 WHERE)."""
+    """生成当前用户的检索权限 WHERE 片段（不带外层 WHERE）。
+
+    权限条件必须直接拼进检索 SQL，而不是先查全库再在 Python 里过滤：
+      - 学生可见范围 = 已选课程的教师公共资料 ∪ 自己上传的私有资料 ∪ 自己写的笔记；
+      - 教师可见范围 = 自己负责课程的教师公共资料 ∪ 自己的备课笔记；
+      - 学生私有内容不进入教师候选集，他人私有内容不进入任何人的候选集。
+    这样未授权分块从一开始就不会被数据库取出，既避免越权，也减少无效传输。
+    """
     uid, role = user[0], user[1]
     if role == "student":
         # 学生范围：已选课程的教师公共资料 ∪ 自己上传的私有学习资料 ∪ 自己的私有笔记。
@@ -361,8 +377,15 @@ def _perm_where(user):
 
 
 def _alive_where():
-    """来源存活校验: 资料已软删除 / 笔记已删除时, 其 chunk 不应再被检索.
-    doc_chunk 是四类来源的多态弱关联 (无外键), 清理靠应用层, 这里再做一层兜底."""
+    """来源存活校验：资料软删除或笔记删除后，其分块不得再被检索。
+
+    doc_chunk 通过 source_type + source_id 与四类来源表建立多态逻辑关联，
+    没有单一物理外键可以同时指向四张表，因此这里用四组 EXISTS 分别校验：
+      - teacher_material / student_material 要求 status='active'；
+      - student_note / teacher_note 只要行仍存在即可。
+    应用层删除资料或笔记时会主动清理 chunk；这里的存活条件作为第二层兜底，
+    防止历史遗留分块或清理失败时重新出现在检索结果中。
+    """
     return (
         "((source_type='teacher_material' AND EXISTS ("
         "SELECT 1 FROM teacher_material m WHERE m.material_id=doc_chunk.source_id "
@@ -389,7 +412,15 @@ HYBRID_MIN_LEXICAL_CONFIDENCE = float(
 
 
 def _vector_candidates(user, question, limit):
-    """向量召回: 权限过滤 + 来源存活 + L2 排序, 全部下推到一条 SQL."""
+    """向量召回：权限过滤 + 来源存活 + L2 距离排序，全部下推到一条 SQL。
+
+    执行过程：
+      1. 把问题编码成 384 维向量，并转成 SQL 可用的向量字面量；
+      2. WHERE 同时拼入权限条件与来源存活条件，未授权 / 已失效分块不返回；
+      3. ORDER BY L2_DISTANCE(...) 让数据库直接按欧氏距离升序排序；
+      4. LIMIT 控制候选数量，后续再由门控策略或 RRF 取 Top-K。
+    这样“先过滤再排序”的顺序由 SQL 保证，不存在先取他人数据再靠 Python 过滤。
+    """
     vec = embed([question])[0]
     v = _vec_literal(vec)
     where = f"({_perm_where(user)}) AND {_alive_where()}"
@@ -406,11 +437,18 @@ def _vector_candidates(user, question, limit):
 
 
 def _lexical_search(user, question, top_k, return_conf=False):
-    """关键词召回: 倒排表 chunk_term + BM25 打分.
+    """关键词召回：倒排表 chunk_term + BM25 打分。
 
-    权限过滤仍写在 SQL 的 WHERE 中, 不把无权数据取回内存再过滤.
-    返回 10 列: 前 8 列与向量检索一致, 第 9 列为得分, 第 10 列为向量距离 (此处为 None).
-    return_conf=True 时额外返回归一化置信度: Top1 得分 / 查询词理论最高得分.
+    执行过程：
+      1. 对问题分词并去重，最多取 24 个查询词，避免 IN 列表过长；
+      2. 在 chunk_term 中按词项召回候选分块，同时 JOIN doc_chunk 取正文；
+      3. 权限与来源存活条件仍写在 SQL 的 WHERE 中，
+         不把无权数据取回内存后再过滤；
+      4. 用文档频率 df、语料总量 N 和平均长度 avgdl 计算 BM25 得分，
+         并对查询词覆盖情况做归一化，得到 0~1 的置信度。
+    返回 10 列：前 8 列与向量检索一致，第 9 列为得分，第 10 列为向量距离
+    （关键词分支没有向量距离，固定为 None）。
+    return_conf=True 时额外返回归一化置信度，供门控混合策略判断是否转向量兜底。
     """
     terms = list(dict.fromkeys(tokenize(question)))[:24]
     if not terms:

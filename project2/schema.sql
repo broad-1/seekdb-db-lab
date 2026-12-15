@@ -108,7 +108,7 @@ CREATE TABLE enrollment (
     course_id     INT  NOT NULL,
     status        VARCHAR(20) NOT NULL DEFAULT 'active'
                               CHECK (status IN ('active', 'dropped')),
-    enrolled_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+    enrolled_at   DATETIME DEFAULT CURRENT_TIMESTAMP,  -- 最近一次选课时间
     dropped_at    DATETIME,
 
     UNIQUE (student_id, course_id),
@@ -123,7 +123,7 @@ CREATE TABLE enrollment (
 
 -- ------------------------------------------------------------
 -- 5.1 enroll_log: 选课 / 退课操作日志 (追加式审计表, 只 INSERT 不 UPDATE/DELETE)
---    设计原因: enrollment 表只保存"当前状态", 退课后重选会清掉 dropped_at,
+--    设计原因: enrollment 表只保存"当前状态", 重选会刷新 enrolled_at 并清空 dropped_at,
 --    导致完整的选→退→重选时间线丢失. 这里每次成功选课/退课都追加一条记录,
 --    并快照当时的课程名/学分/学期, 即使之后课程改名或改学分, 历史仍准确可追溯.
 -- ------------------------------------------------------------

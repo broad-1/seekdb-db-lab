@@ -367,9 +367,31 @@ details.qa[open]{border-color:var(--accent)}
     <tr><td><code>student_id</code></td><td>学生编号</td><td>外键，指向 student 表（一定是学生）</td></tr>
     <tr><td><code>course_id</code></td><td>课程编号</td><td>外键，指向 course 表</td></tr>
     <tr><td><code>status</code></td><td>选课状态</td><td>active=在修，dropped=已退课</td></tr>
-    <tr><td><code>enrolled_at</code></td><td>选课时间</td><td>什么时候选的</td></tr>
+    <tr><td><code>enrolled_at</code></td><td>选课时间</td><td>最近一次选课的时间；退课后重选会刷新</td></tr>
     <tr><td><code>dropped_at</code></td><td>退课时间</td><td>什么时候退的（没退为空）</td></tr>
   </table>
+
+  <h4>enroll_log 表（选课履历，追加式日志）</h4>
+  <p><code>enrollment</code> 只保存“当前状态”；每次选课或退课成功，系统都会往 <code>enroll_log</code> 追加一行。这张表只增不改不删，所以“选 → 退 → 重选”的完整时间线不会丢。</p>
+  <table>
+    <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
+    <tr><td><code>log_id</code></td><td>日志编号</td><td>主键，自增</td></tr>
+    <tr><td><code>student_id</code></td><td>学生编号</td><td>外键 → student，谁发生的选退事件</td></tr>
+    <tr><td><code>course_id</code></td><td>课程编号</td><td>外键 → course，事件针对哪门课</td></tr>
+    <tr><td><code>action</code></td><td>动作</td><td>enroll=选课，drop=退课，CHECK 约束只允许这两种值</td></tr>
+    <tr><td><code>action_at</code></td><td>操作时间</td><td>事件发生时间，默认当前时间；履历按它倒序展示</td></tr>
+    <tr><td><code>course_name</code></td><td>课程名快照</td><td>记录操作当时的课程名，以后课程改名也不影响历史</td></tr>
+    <tr><td><code>credits</code></td><td>学分快照</td><td>记录操作当时的学分，以后课程改学分也不影响历史</td></tr>
+    <tr><td><code>semester</code></td><td>学期快照</td><td>记录操作当时的学期，便于按学期还原履历</td></tr>
+    <tr><td><code>remark</code></td><td>备注</td><td>可选，预留人工说明</td></tr>
+  </table>
+  <div class="callout">
+    <b>为什么有了 enrollment 还要 enroll_log？</b><br>
+    <code>enrollment</code> 回答“现在是否在修”，同一学生对同一门课只有一行；退课后重选会复用这一行，
+    把 <code>enrolled_at</code> 刷新为本次选课时间并清空 <code>dropped_at</code>。
+    如果只看它，中间的“退课”事件就被覆盖了。<code>enroll_log</code> 专门追加保存每一次选课/退课事件，
+    并快照当时的课程名、学分、学期，因此“选 → 退 → 重选”的每一步都能查到。
+  </div>
 
   <h4>teacher_material / student_material 两张表（资料，按角色分表）</h4>
   <p>原来资料只有一张 <code>material</code> 表，靠 <code>visibility</code> 列区分公开还是私有。现在拆成两张：</p>
@@ -450,6 +472,7 @@ details.qa[open]{border-color:var(--accent)}
     <tr><td><code>student</code></td><td><code>username=202700130101 · major=计算机科学与技术 · total_credits=17.5</code></td><td>学生专有属性，累计学分随选课/退课同步</td></tr>
     <tr><td><code>course</code></td><td><code>course_id=1 · name=数据库原理 · capacity=9 · credits=3.5</code></td><td>一门课：谁教、招多少人、几学分</td></tr>
     <tr><td><code>enrollment</code></td><td><code>enrollment_id=2 · student_id='202700130102' · course_id=1 · status=active</code></td><td>谁选了哪门课；退课只改状态，不删记录</td></tr>
+    <tr><td><code>enroll_log</code></td><td><code>log_id=2 · student_id='202700130102' · course_id=6 · action=drop · course_name=计算机组成原理</code></td><td>追加式选退履历，保存课程名/学分/学期快照</td></tr>
     <tr><td><code>teacher_material</code></td><td><code>material_id=1 · course_id=1 · uploader_id='T1001' · title=第1章-引言</code></td><td>教师公共资料</td></tr>
     <tr><td><code>student_note</code></td><td><code>note_id=4 · student_id='202700130102' · course_id=1 · title=关系代数笔记</code></td><td>学生私有笔记</td></tr>
     <tr><td><code>doc_chunk</code></td><td><code>chunk_id=2000240 · source_type=teacher_material · source_id=1 · chunk_index=0</code></td><td>RAG 检索用，权限列直接写在片段上</td></tr>
@@ -666,6 +689,7 @@ details.qa[open]{border-color:var(--accent)}
     </svg>
     <div class="cap">
       M:N 落在 <code>enrollment</code> 中间表，并带 <code>status / enrolled_at</code> 两个联系属性；
+      每次选课或退课事件再追加到 <code>enroll_log</code>，完整保留选退履历；
       资料和笔记都同时挂课程与作者，索引才有 <code>course_id / owner_id / visibility</code> 三元组。
     </div>
   </div>
@@ -1756,7 +1780,7 @@ python app.py</code></pre>
     },
     enroll_log: {
       label: "enroll_log", count: 6, purpose: "选课/退课操作日志（追加式，只增不改不删）",
-      note: "enrollment 只存当前状态，退课后重选会清掉 dropped_at；本表带课程名/学分/学期快照，完整保留选→退→重选时间线。",
+      note: "enrollment 只存当前状态，重选会刷新 enrolled_at 并清空 dropped_at；本表带课程名/学分/学期快照，完整保留选→退→重选时间线。",
       columns: [
         ["log_id","INT","PK，自增"],
         ["student_id","VARCHAR(50)","FK → student.username，CASCADE"],

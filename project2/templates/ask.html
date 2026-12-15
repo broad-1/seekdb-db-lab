@@ -36,14 +36,23 @@
   <section class="answer-card">
     <div class="answer-head">
       <div>
-        <div class="answer-eyebrow">Answer</div>
-        <h2>回答</h2>
+        <div class="answer-eyebrow">{{ 'History · 历史记录' if result.history_view else 'Answer' }}</div>
+        <h2>{{ '当时的回答' if result.history_view else '回答' }}</h2>
       </div>
-      <span class="answer-meta">#{{ result.qa_id }} · {{ '大模型生成' if result.used_llm else '检索摘要' }}</span>
+      <span class="answer-meta">
+        #{{ result.qa_id }}
+        {% if result.history_view %} · {{ result.created_at }}
+        {% else %} · {{ '大模型生成' if result.used_llm else '检索摘要' }}{% endif %}
+      </span>
     </div>
+
+    {% if result.history_view %}
+    <p class="answer-question">问：{{ result.question }}</p>
+    {% endif %}
 
     <div class="answer-body">{{ result.answer }}</div>
 
+    {% if result.retrieval %}
     <div class="audit">
       <div class="audit-head">
         <span class="audit-eyebrow">Retrieval Audit</span>
@@ -71,6 +80,7 @@
       </div>
       <p class="audit-note">{{ result.retrieval.reason }}；引用只来自{{ scope.desc }}。</p>
     </div>
+    {% endif %}
 
     {% if result.contexts %}
     <div class="cite-list">
@@ -80,7 +90,11 @@
         <span class="cite-no">{{ "%02d"|format(loop.index) }}</span>
         <div class="cite-main">
           <div class="cite-line">
+            {% if c.chunk_id %}
             <a class="cite-link" href="{{ url_for('evidence', chunk_id=c.chunk_id) }}">《{{ c.title }}》</a>
+            {% else %}
+            <span class="cite-link">{{ c.title }}</span>
+            {% endif %}
             <span class="stamp mini">{{ c.kind }}</span>
             {% if c.score is not none %}
             <span class="cite-score">得分 {{ '%.3f'|format(c.score) }}</span>
@@ -90,7 +104,11 @@
             <span>课程：{{ c.course }}</span>
             <span>片段 #{{ c.chunk_index }}</span>
             <span>{{ c.kind }}</span>
+            {% if c.chunk_id %}
             <a href="{{ url_for('evidence', chunk_id=c.chunk_id) }}">查看原文片段 →</a>
+            {% else %}
+            <span>原文已重建，仅保留当时片段</span>
+            {% endif %}
           </div>
           <p class="cite-text">{{ c.content[:140] }}{% if c.content|length > 140 %}…{% endif %}</p>
         </div>
@@ -114,11 +132,18 @@
       <article class="record">
         <span class="record-no">{{ "%02d"|format(loop.index) }}</span>
         <div>
-          <div class="record-title">{{ h[1] }}</div>
+          <a class="record-title" href="{{ url_for('ask_detail', qa_id=h[0]) }}">{{ h[1] }}</a>
           <div class="record-meta">
             <span>{{ h[3] }} 条引用</span>
             <span>{{ h[2] }}</span>
           </div>
+        </div>
+        <div class="record-actions">
+          {% if result and result.history_view and result.qa_id == h[0] %}
+          <span class="stamp done">正在查看</span>
+          {% else %}
+          <a class="btn-line" href="{{ url_for('ask_detail', qa_id=h[0]) }}">回看</a>
+          {% endif %}
         </div>
       </article>
       {% endfor %}

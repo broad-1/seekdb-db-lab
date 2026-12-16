@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>索引是怎么做的 · 关系索引与检索索引实现讲解</title>
+<style>
+:root{
+  --paper:#f3f1ea; --card:#fffdf8; --ink:#1d1c19; --muted:#6c675d;
+  --line:#ddd6c6; --line2:#c9c0aa; --accent:#31566e; --accent2:#23414f;
+  --seal:#a23a2a; --green:#2f6b4f; --gold:#8f742c;
+  --soft-blue:#e8eff4; --soft-green:#e8f1eb; --soft-gold:#f7f0dc; --soft-red:#f7e8e4;
+  --serif:"Songti SC","STSong","SimSun",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --mono:"Cascadia Code",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.78}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{font-family:var(--mono);font-size:.92em;background:#f1ede2;padding:1px 4px;border-radius:3px}
+::selection{background:#d9e6ee}
+
+/* 顶部阅读进度 */
+#progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--seal);z-index:60;transition:width .08s linear}
+
+.shell{display:grid;grid-template-columns:252px minmax(0,1fr);max-width:1460px;margin:0 auto}
+.side{position:sticky;top:0;height:100vh;overflow:auto;padding:24px 16px 36px;border-right:1px solid var(--line);background:rgba(255,253,248,.66)}
+.main{padding-bottom:90px;min-width:0}
+.inner{max-width:1030px;margin:0 auto;padding:30px 38px 0;min-width:0}
+
+.side .mark{font-family:var(--serif);font-size:20px;line-height:1.35}
+.side .mark small{display:block;font-family:var(--sans);font-size:10.5px;color:var(--muted);letter-spacing:.16em;margin-top:6px}
+.toc{list-style:none;margin:16px 0 0;padding:0;border-top:1px solid var(--line)}
+.toc a{display:flex;gap:9px;align-items:baseline;color:#3f3d37;padding:7px 4px;border-bottom:1px dotted #e6e0d2;font-size:12.9px}
+.toc a:hover,.toc a.active{color:var(--accent);font-weight:700;text-decoration:none}
+.toc .num{font-family:var(--mono);font-size:10.5px;color:var(--muted);min-width:18px}
+.side-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}
+.btn{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:var(--sans)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+
+.hero{position:relative;padding:34px 0 26px;border-bottom:1px solid var(--line)}
+.kicker{font-size:11px;letter-spacing:.18em;color:var(--seal);font-weight:700}
+h1{font-family:var(--serif);font-size:38px;line-height:1.26;margin:9px 0 10px}
+.lede{max-width:790px;color:#4d4941;margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:17px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:12px}
+.fact b{font-family:var(--mono);font-size:13px;margin-right:4px;color:var(--accent2)}
+.stamp{position:absolute;right:6px;top:28px;transform:rotate(-6deg);border:2px solid var(--seal);color:var(--seal);border-radius:8px;padding:7px 11px;font-family:var(--serif);font-size:16px;line-height:1.25;letter-spacing:.1em;text-align:center;opacity:.85}
+.note{font-size:12.5px;color:var(--muted)}
+
+section{margin-top:36px;scroll-margin-top:18px}
+.sec-head{display:flex;align-items:baseline;gap:11px;border-bottom:2px solid var(--ink);padding-bottom:7px;margin-bottom:14px}
+.sec-no{font-family:var(--mono);font-size:11.5px;color:var(--seal);letter-spacing:.06em}
+h2{font-family:var(--serif);font-size:25px;margin:0;line-height:1.35}
+h3{font-size:16.5px;margin:24px 0 8px}
+h4{font-size:14.5px;margin:14px 0 5px}
+p{margin:7px 0}
+ul,ol{margin:7px 0;padding-left:21px}
+li{margin:4px 0}
+.sec-sub{color:var(--muted);font-size:13px;margin:-4px 0 16px}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:980px){
+  .shell{grid-template-columns:1fr}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+  .toc{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  .inner{padding:22px 17px 0}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .stamp{display:none}
+  h1{font-size:29px}
+  .layers{grid-template-columns:1fr!important}
+  .layer-arrow{transform:rotate(90deg);justify-self:center}
+}
+
+.concept{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 15px;margin:9px 0}
+.concept h4{margin:0 0 5px;font-size:14.5px}
+.concept .one{font-weight:700;color:var(--accent2);font-size:14px;margin:4px 0 6px}
+.concept .where{font-size:12.6px;color:#4c5c64;background:var(--soft-blue);border-radius:5px;padding:5px 8px;margin-top:7px}
+.concept .where::before{content:"项目里：";font-weight:700}
+
+.callout{border-left:3px solid var(--accent);background:#eef3f6;padding:9px 13px;border-radius:0 7px 7px 0;margin:11px 0;font-size:13.7px}
+.callout.red{border-left-color:var(--seal);background:var(--soft-red)}
+.callout.green{border-left-color:var(--green);background:var(--soft-green)}
+.callout.gold{border-left-color:var(--gold);background:var(--soft-gold)}
+.callout b{color:var(--ink)}
+.callout .label{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin-right:6px}
+
+.eg{background:#fbf8ee;border:1px dashed var(--line2);border-radius:7px;padding:9px 11px;margin-top:9px;font-size:12.8px;color:#46423a}
+.eg::before{content:"例子";display:inline-block;font-size:10.5px;font-weight:700;color:var(--gold);border:1px solid #e1d3a8;background:var(--soft-gold);border-radius:99px;padding:0 6px;margin-right:6px;vertical-align:1px}
+.eg p{margin:4px 0}
+.eg ul,.eg ol{margin:4px 0;padding-left:18px}
+.eg li{margin:2px 0}
+
+.table-wrap{overflow:auto;max-height:620px;border:1px solid var(--line);border-radius:8px;background:var(--card);margin:10px 0}
+.table-wrap table{margin:0;border:0;background:transparent}
+table{width:100%;border-collapse:collapse;font-size:13.1px;background:var(--card)}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f4f0e5;font-size:12.4px;position:sticky;top:0;z-index:2}
+tr:nth-child(even) td{background:#fdfbf6}
+td code{font-size:11.8px;word-break:break-word}
+@media(max-width:768px){.table-wrap table{min-width:640px}}
+
+pre{position:relative;background:#24251f;color:#eee9da;border-radius:8px;padding:13px 14px;overflow:auto;font-size:12.2px;line-height:1.64;margin:0 0 10px;max-width:100%}
+pre code{background:none;padding:0;color:inherit;font-size:inherit;white-space:pre}
+pre .c{color:#9aa08d}
+pre .k{color:#e8b567}
+pre .s{color:#b8d7a3}
+pre .hl{background:rgba(232,181,103,.14);border-radius:3px;padding:0 2px}
+.copy{position:absolute;right:7px;top:7px;border:1px solid #56584f;background:#2f302b;color:#d8d3c6;font-size:10.5px;border-radius:4px;padding:2px 7px;cursor:pointer}
+.copy:hover{border-color:#c9a24b;color:#f3d79a}
+.copy.in-head{position:static;flex:0 0 auto}
+.code-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#2f302b;color:#cfc9ba;border:1px solid #3a3b35;border-bottom:0;border-radius:8px 8px 0 0;padding:5px 11px;font-size:11.2px;font-family:var(--mono);margin-top:10px}
+.code-head > span:first-child{min-width:0;overflow-wrap:anywhere}
+.code-head + pre{border-radius:0 0 8px 8px;margin-top:0}
+.code-head a{color:#e8b567;font-size:11px}
+.head-right{display:flex;align-items:center;gap:9px;flex:0 0 auto;margin-left:auto}
+
+.layers{display:grid;grid-template-columns:1fr 26px 1fr;gap:10px;align-items:stretch;margin:14px 0}
+.layer{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 15px}
+.layer-tag{display:inline-block;font-size:10.5px;letter-spacing:.06em;color:var(--seal);border:1px solid #dfb6ae;background:var(--soft-red);border-radius:99px;padding:1px 8px;margin-bottom:8px}
+.layer h4{margin:0 0 6px;font-size:15.5px;font-family:var(--serif)}
+.layer p{margin:4px 0;font-size:13.2px}
+.layer ul{margin:6px 0 0;padding-left:18px;font-size:12.8px;color:#4a463e}
+.layer-foot{margin-top:9px;font-size:11.5px;color:var(--muted);font-family:var(--mono);border-top:1px dashed var(--line);padding-top:7px}
+.layer-arrow{display:flex;align-items:center;justify-content:center;color:var(--seal);font-size:19px}
+
+.steps{list-style:none;margin:14px 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;counter-reset:step}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:12px 13px 11px;position:relative;counter-increment:step}
+.steps li::before{content:counter(step,decimal-leading-zero);font-family:var(--mono);font-size:11px;color:var(--seal);font-weight:700;display:block;margin-bottom:4px}
+.steps b{display:block;font-size:14px;margin-bottom:3px}
+.steps span{font-size:12.5px;color:#4d4941;line-height:1.65;display:block}
+@media(max-width:760px){.steps{grid-template-columns:1fr}}
+
+.pipeline{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:13px 15px;font-family:var(--mono);font-size:12.2px;line-height:2.05;overflow:auto}
+.pipeline b{color:var(--seal)}
+.pipeline .sub{color:var(--muted)}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:99px;border:1px solid;margin-left:4px;vertical-align:2px;white-space:nowrap}
+.tag.core{color:var(--seal);border-color:#dfb6ae;background:var(--soft-red)}
+.tag.opt{color:var(--gold);border-color:#e1d3a8;background:var(--soft-gold)}
+.tag.ok{color:var(--green);border-color:#b9d3c4;background:var(--soft-green)}
+
+details.qa{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 13px;margin:7px 0}
+details.qa summary{cursor:pointer;font-weight:700;font-size:13.8px;line-height:1.6}
+details.qa summary::marker{color:var(--accent)}
+details.qa .ans{font-size:13.4px;color:#3d3a33;margin-top:7px;border-top:1px dashed var(--line);padding-top:7px}
+details.qa[open]{border-color:var(--accent)}
+details.qa .ans p{margin:5px 0}
+
+.kv{display:grid;grid-template-columns:88px 1fr;gap:2px 10px;font-size:13.1px;margin:7px 0}
+.kv b{color:var(--accent2);font-weight:700}
+.kv span{color:#454138}
+
+.foot{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12.2px}
+.foot a{color:var(--accent)}
+.totop{position:fixed;right:18px;bottom:18px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);background:var(--card);color:var(--accent);cursor:pointer;font-size:16px;display:none;z-index:50;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.totop.show{display:block}
+
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:10.3pt}
+  #progress,.totop{display:none!important}
+  .shell{display:block;max-width:none}
+  .side,.copy,.side-actions,.no-print{display:none!important}
+  .inner{padding:0;max-width:none}
+  .hero{padding-top:0}
+  h1{font-size:23pt}
+  section{margin-top:16pt}
+  .concept,.callout,pre,table,details.qa,.eg,.layer,.steps li{break-inside:avoid}
+  .table-wrap{max-height:none;overflow:visible}
+  pre{background:#f6f6f2;color:#111;border:1px solid #ccc}
+  pre .c,pre .k,pre .s{color:#333}
+  .code-head{background:#eee;color:#333;border-color:#ccc}
+  a{color:#111;text-decoration:none}
+  .stamp{display:block;right:0;top:8pt}
+  details.qa .ans{display:block!important}
+}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<div class="shell">
+<aside class="side">
+  <div class="mark">索引实现讲解<small>INDEX · IMPLEMENTATION</small></div>
+  <ul class="toc" id="toc">
+    <li><a href="#s00"><span class="num">00</span>一页看懂两层索引</a></li>
+    <li><a href="#s01"><span class="num">01</span>为什么需要索引</a></li>
+    <li><a href="#s02"><span class="num">02</span>关系索引怎么设计</a></li>
+    <li><a href="#s03"><span class="num">03</span>检索索引怎么建</a></li>
+    <li><a href="#s04"><span class="num">04</span>增量维护怎么跟</a></li>
+    <li><a href="#s05"><span class="num">05</span>全量重建怎么做</a></li>
+    <li><a href="#s06"><span class="num">06</span>倒排索引怎么查</a></li>
+    <li><a href="#s07"><span class="num">07</span>向量检索怎么用索引</a></li>
+    <li><a href="#s08"><span class="num">08</span>怎么验证索引有效</a></li>
+    <li><a href="#s09"><span class="num">09</span>验收口径与追问</a></li>
+  </ul>
+  <div class="side-actions">
+    <button class="btn" onclick="window.print()">打印 / 存 PDF</button>
+    <button class="btn" onclick="window.scrollTo({top:0,behavior:'smooth'})">回到顶部</button>
+  </div>
+</aside>
+
+<main class="main">
+<div class="inner">
+
+<header class="hero">
+  <div class="kicker">INDEX IMPLEMENTATION · 数据库大实验 题目二</div>
+  <h1>索引到底是怎么做的<br>从 B+ 树到向量索引</h1>
+  <p class="lede">
+    这份讲解只回答一个问题：在“智能课程管理与学习知识库系统”里，索引从哪里来、什么时候建、怎么维护、检索时又是怎么被用上的。
+    把它分成两层看就不会乱：<b>数据库自己维护的关系索引</b>，和<b>我们在应用层自己建的检索索引</b>。
+  </p>
+  <div class="facts">
+    <span class="fact"><b>14</b>张表</span>
+    <span class="fact"><b>14</b>个显式索引</span>
+    <span class="fact"><b>384</b>维向量</span>
+    <span class="fact"><b>100</b>字切块 / 20 重叠</span>
+    <span class="fact"><b>4</b>类索引来源</span>
+    <span class="fact"><b>0</b>条越权（评测）</span>
+  </div>
+  <div class="stamp">索引<br>实现</div>
+</header>
+
+<!-- ================= 00 ================= -->
+<section id="s00">
+  <div class="sec-head"><span class="sec-no">00</span><h2>一页看懂：我们其实有两层索引</h2></div>
+  <p class="sec-sub">先把“索引”这个词拆开。关系索引是数据库引擎的事，检索索引是我们代码的事。</p>
+
+  <div class="layers">
+    <div class="layer">
+      <div class="layer-tag">第一层 · 数据库自己维护</div>
+      <h4>关系索引（B+ 树）</h4>
+      <p>建表时用 <code>PRIMARY KEY</code> / <code>UNIQUE</code> / <code>INDEX</code> 声明，写入数据时由 SeekDB 自动维护。</p>
+      <ul>
+        <li>登录、按学号查学生</li>
+        <li>我的课表、课程容量统计</li>
+        <li>资料 / 笔记列表、选退履历</li>
+        <li>问答引用溯源</li>
+      </ul>
+      <div class="layer-foot">落点：schema.sql</div>
+    </div>
+    <div class="layer-arrow">→</div>
+    <div class="layer">
+      <div class="layer-tag">第二层 · 应用层自己建</div>
+      <h4>检索索引（向量 + 倒排）</h4>
+      <p>资料 / 笔记先切块：一块存 384 维向量，同时拆成词项写入倒排表，两者在同一事务里替换。</p>
+      <ul>
+        <li>语义召回：<code>L2_DISTANCE</code></li>
+        <li>关键词召回：倒排表 + BM25</li>
+        <li>权限条件下推到同一条 SQL</li>
+      </ul>
+      <div class="layer-foot">落点：rag_index.py</div>
+    </div>
+  </div>
+
+  <div class="callout green">
+    <span class="label">怎么讲</span>
+    我们做了两套索引。第一套是建表时用 <b>INDEX / UNIQUE / 主键</b> 声明的关系索引，由数据库的 B+ 树自动维护，负责选课、课表、资料列表这些业务查询；
+    第二套是知识库索引，应用层把资料和笔记切成块，<b>每块写一条向量、同时拆成词项写倒排表</b>，专门服务智能问答。
+  </div>
+
+  <h3>0.1 两条链路，各管一段</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:16%">维度</th><th style="width:42%">关系索引</th><th style="width:42%">检索索引</th></tr></thead>
+      <tbody>
+        <tr><td>谁维护</td><td>SeekDB 引擎（InnoDB 兼容）</td><td>应用层代码 <code>rag_index.py</code></td></tr>
+        <tr><td>数据结构</td><td>B+ 树（主键聚簇、二级索引回表）</td><td>向量列 + 倒排表 <code>chunk_term</code></td></tr>
+        <tr><td>建在哪</td><td><code>schema.sql</code> 的 DDL 里</td><td><code>doc_chunk</code> / <code>chunk_term</code> 两张表</td></tr>
+        <tr><td>解决什么</td><td>等值、范围、排序、连接</td><td>语义相似、关键词命中</td></tr>
+        <tr><td>一致性</td><td>数据库自动保证</td><td>建索引事务 + 增量同步 + 重建兜底</td></tr>
+        <tr><td>失效后果</td><td>查询变慢</td><td>问答找不到新资料 / 召回旧内容</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 01 ================= -->
+<section id="s01">
+  <div class="sec-head"><span class="sec-no">01</span><h2>为什么需要索引：三个真实查询</h2></div>
+  <p class="sec-sub">不讲抽象概念，直接看没有索引会变成什么样。</p>
+
+  <h3>1.1 学生打开首页：按学号找已选课程</h3>
+  <p>登录后首页要列出“我选了哪些课”，SQL 的核心条件就是 <code>student_id = ?</code>。没有索引时，数据库只能把整张 <code>enrollment</code> 表从头读到尾；有索引时，B+ 树先定位到该学号的索引项，再按主键回表取出这几行。</p>
+
+  <div class="code-head"><span>示意 SQL · 高频查询</span><a href="project2/schema.sql" target="_blank">schema.sql</a></div>
+<pre><code><span class="k">SELECT</span> course_id <span class="k">FROM</span> enrollment
+<span class="k">WHERE</span> student_id = <span class="s">'S1001'</span>;</code></pre>
+
+  <p>这条 SQL 对应 <code>idx_enrollment_student(student_id)</code>，同时 <code>UNIQUE(student_id, course_id)</code> 的最左列也是 <code>student_id</code>，两者都能用。</p>
+
+  <h3>1.2 关键词检索：为什么不能写 LIKE '%索引%'</h3>
+  <p>如果直接对正文做前导模糊匹配：</p>
+
+  <div class="code-head"><span>反例 · 索引失效</span><span>不要这样写</span></div>
+<pre><code><span class="c">-- 前置 % 让 B+ 树无法定位起点，只能全表扫描</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> doc_chunk <span class="k">WHERE</span> content <span class="k">LIKE</span> <span class="s">'%索引%'</span>;</code></pre>
+
+  <p>所以项目没有走这条路，而是把正文拆成词项，存进倒排表 <code>chunk_term</code>，查询时用 <code>term = '索引'</code> 的等值条件，正好命中 <code>idx_term(term)</code>。这是“倒排索引”在本项目里的实际作用。</p>
+
+  <h3>1.3 语义检索：B+ 树帮不上忙的地方</h3>
+  <p>学生问“为什么加了百分号就查得慢”，文档里写的是“前导模糊匹配无法确定前缀”。两句话字面几乎不重合，但有同一个意思。这类问题靠词项匹配解决不了，只能把文本变成向量，再算距离排序。向量检索不是 B+ 树的等值查找，而是“先过滤候选、再逐条算距离、最后取 Top-K”。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:26%">查询类型</th><th style="width:30%">典型条件</th><th style="width:20%">靠什么加速</th><th style="width:24%">本项目落点</th></tr></thead>
+      <tbody>
+        <tr><td>等值查询</td><td><code>student_id = ?</code></td><td>B+ 树二级索引</td><td><code>idx_enrollment_student</code></td></tr>
+        <tr><td>范围 + 排序</td><td><code>student_id = ? ORDER BY action_at</code></td><td>复合索引有序性</td><td><code>idx_enroll_log_<wbr>student_time</code></td></tr>
+        <tr><td>关键词命中</td><td><code>term IN (...)</code></td><td>倒排表 + 词项索引</td><td><code>chunk_term.idx_term</code></td></tr>
+        <tr><td>语义相似</td><td><code>ORDER BY L2_DISTANCE(...)</code></td><td>向量距离计算 + 候选过滤</td><td><code>doc_chunk.embedding</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout gold">
+    <span class="label">一句话</span>
+    索引不是“给表加个东西就快了”，而是<b>让数据库少做无用功</b>：能定位就不扫全表，能按顺序读就不再排序，能先过滤就不把无权数据取回内存。
+  </div>
+</section>
+
+<!-- ================= 02 ================= -->
+<section id="s02">
+  <div class="sec-head"><span class="sec-no">02</span><h2>关系索引：14 个显式索引是怎么选出来的</h2></div>
+  <p class="sec-sub">原则只有一条：每个索引都要对应一条真实、高频的 SQL；不为“以后可能用到”提前建。</p>
+
+  <h3>2.1 索引总表</h3>
+  <p>下面把主键、唯一约束和显式 <code>INDEX</code> 放在一起看。显式命名的二级索引一共 <b>14 个</b>；主键和 <code>UNIQUE</code> 由数据库隐式建索引，不重复计数。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:22%">索引 / 约束</th><th style="width:24%">定义</th><th style="width:27%">支撑的查询</th><th style="width:27%">为什么这样建</th></tr></thead>
+      <tbody>
+        <tr><td><code>PRIMARY KEY account</code></td><td>account(username)</td><td>登录、按学号/工号查人</td><td>自然主键，学号工号全局唯一且短</td></tr>
+        <tr><td><code>PRIMARY KEY student</code></td><td>student(username)</td><td>读学生专业、累计学分</td><td>与超类同主键，1:1 继承</td></tr>
+        <tr><td><code>PRIMARY KEY teacher</code></td><td>teacher(username)</td><td>读教师职称</td><td>同上</td></tr>
+        <tr><td><code>PRIMARY KEY course</code></td><td>course(course_id)</td><td>课程详情、选课校验</td><td>自增主键，聚簇索引</td></tr>
+        <tr><td><code>UNIQUE enrollment</code></td><td>(student_id, course_id)</td><td>防重复选课</td><td>唯一约束本身就是索引，最左列还能服务按学生查询</td></tr>
+        <tr><td><code>idx_enrollment_student</code></td><td>(student_id)</td><td>我的课表、问答权限子查询</td><td>高频且索引键窄，扫描的索引页更少</td></tr>
+        <tr><td><code>idx_enrollment_course</code></td><td>(course_id)</td><td>某课已选人数、名单</td><td><code>UNIQUE</code> 第二列不能单独用，必须补</td></tr>
+        <tr><td><code>idx_enroll_log_<wbr>student_time</code></td><td>(student_id, action_at)</td><td>选退履历按时间倒序</td><td>等值列在前、排序列在后，索引本身有序，省掉 filesort</td></tr>
+        <tr><td><code>idx_enroll_log_course</code></td><td>(course_id)</td><td>教师按课程查看选退记录</td><td>审计视角按课程聚合</td></tr>
+        <tr><td><code>idx_tmaterial_course</code></td><td>(course_id, status)</td><td>课程公共资料列表</td><td>先等值定课程，再筛状态</td></tr>
+        <tr><td><code>idx_tmaterial_uploader</code></td><td>(uploader_id)</td><td>教师管理自己上传的资料</td><td>个人中心统计</td></tr>
+        <tr><td><code>idx_smaterial_course</code></td><td>(course_id, status)</td><td>已选课程里的私有资料</td><td>与学生可见范围一致</td></tr>
+        <tr><td><code>idx_smaterial_uploader</code></td><td>(uploader_id)</td><td>学生管理自己的私有资料</td><td>个人中心统计</td></tr>
+        <tr><td><code>idx_snote_student_course</code></td><td>(student_id, course_id)</td><td>我的笔记 / 某课笔记</td><td>两个等值条件，最左列保证只查本人</td></tr>
+        <tr><td><code>idx_tnote_teacher_course</code></td><td>(teacher_id, course_id)</td><td>教师备课笔记</td><td>同上，按教师隔离</td></tr>
+        <tr><td><code>UNIQUE doc_chunk</code></td><td>(source_type, source_id, chunk_index)</td><td>同一来源同一序号只留一条</td><td>重建索引时的幂等保证</td></tr>
+        <tr><td><code>idx_chunk_course_owner</code></td><td>(course_id, owner_id, visibility)</td><td>RAG 权限过滤</td><td>三个权限列放进同一索引，先缩小候选集</td></tr>
+        <tr><td><code>idx_chunk_source</code></td><td>(source_type, source_id)</td><td>删除 / 修改资料时定位分块</td><td>增量同步按来源整批处理</td></tr>
+        <tr><td><code>PRIMARY KEY chunk_term</code></td><td>(chunk_id, term)</td><td>同一块同一词只留一条</td><td>复合主键兼做去重</td></tr>
+        <tr><td><code>idx_term</code></td><td>(term)</td><td>关键词召回</td><td>倒排表的核心：按词找块</td></tr>
+        <tr><td><code>idx_citation_source</code></td><td>(source_type, source_id)</td><td>引用溯源、资料被引统计</td><td>从来源反查被哪些问答引用</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>2.2 建表语句长什么样</h3>
+  <p>以 <code>enrollment</code> 为例，索引和唯一约束直接写在 DDL 里，和业务约束放在一起，阅读时一眼能看出“这张表准备怎么被查”。</p>
+
+  <div class="code-head"><span>schema.sql · enrollment（节选）</span><a href="project2/schema.sql" target="_blank">打开源码</a></div>
+<pre><code><span class="k">CREATE TABLE</span> enrollment (
+    enrollment_id <span class="k">INT AUTO_INCREMENT PRIMARY KEY</span>,
+    student_id    <span class="k">VARCHAR</span>(50) <span class="k">NOT NULL</span>,
+    course_id     <span class="k">INT</span> <span class="k">NOT NULL</span>,
+    enrolled_at   <span class="k">DATETIME DEFAULT</span> <span class="k">CURRENT_TIMESTAMP</span>,
+
+    <span class="hl">UNIQUE (student_id, course_id)</span>,              <span class="c">-- 防重复选课</span>
+    <span class="hl">INDEX idx_enrollment_student (student_id)</span>,   <span class="c">-- 我选了哪些课</span>
+    <span class="hl">INDEX idx_enrollment_course  (course_id)</span>     <span class="c">-- 某课多少人</span>
+);</code></pre>
+
+  <h3>2.3 复合索引的关键：顺序不是随便排的</h3>
+  <p><code>idx_enroll_log_student_time(student_id, action_at)</code> 的顺序是有讲究的：查询先用 <code>student_id = ?</code> 做等值过滤，再按 <code>action_at</code> 倒序。索引本身按这两列排好序，数据库可以直接顺着叶子链表读，不需要额外排序。</p>
+
+  <div class="eg">
+    <p><b>能走索引：</b><code>WHERE student_id = 'S1001' ORDER BY action_at DESC</code></p>
+    <p><b>走不了：</b><code>WHERE action_at &gt; '2026-01-01'</code>（跳过了最左列 <code>student_id</code>）</p>
+  </div>
+
+  <div class="callout red">
+    <span class="label">边界</span>
+    <code>idx_enrollment_student</code> 与 <code>UNIQUE(student_id, course_id)</code> 的最左列功能重叠，严格说前者可以省略。保留它是为了让“只按学生查”的索引更窄，也方便 <code>EXPLAIN</code> 时明确走哪条索引；这属于可优化项，不是错误设计。
+  </div>
+
+  <h3>2.4 索引不是越多越好</h3>
+  <ul>
+    <li><b>写放大：</b>每插一条选课记录，主键、唯一约束和二级索引都要更新；索引越多，写入越慢。</li>
+    <li><b>占空间：</b>索引是额外的数据结构，不是免费的。</li>
+    <li><b>干扰优化器：</b>重复或低区分度的索引会让执行计划选择变差。</li>
+  </ul>
+  <p>所以本项目的做法是：<b>先有查询，再建索引</b>；每一条索引都能在 <code>schema.sql</code> 末尾的设计说明里找到对应的查询场景。</p>
+</section>
+
+<!-- ================= 03 ================= -->
+<section id="s03">
+  <div class="sec-head"><span class="sec-no">03</span><h2>检索索引：一条资料是怎么“入库”的</h2></div>
+  <p class="sec-sub">这是应用层最核心的一段：把文件变成可检索的向量和词项。</p>
+
+  <ol class="steps">
+    <li><b>抽取文本</b><span>txt / md 直接读；docx 用 python-docx；pdf 用 pypdf。解析失败返回空串，不会打断上传。</span></li>
+    <li><b>切块</b><span>按字符切，默认 100 字一块、相邻块重叠 20 字。中文按字数比按空格更稳。</span></li>
+    <li><b>生成向量</b><span>每块调用嵌入模型，得到 384 个浮点数。优先多语言模型，失败回退英文默认模型。</span></li>
+    <li><b>写向量表</b><span>一块一行写入 <code>doc_chunk</code>，同时带上来源、归属人、课程、可见性四个过滤字段。</span></li>
+    <li><b>写倒排表</b><span>同一块拆成中文二元组 / 英文数字词，连同词频写入 <code>chunk_term</code>。</span></li>
+    <li><b>同一事务提交</b><span>删旧块、写新块、写词项在一个事务里完成；异常整体回滚，不留半套索引。</span></li>
+  </ol>
+
+  <h3>3.1 用一份真实资料走一遍</h3>
+  <p>项目里的 <a href="project2/seed_docs/db_ch3_index.md" target="_blank">db_ch3_index.md</a> 正好讲索引。它的正文开头是“B 树和 B+ 树都是平衡多路查找树……”。建索引时会发生三件事：</p>
+
+  <div class="grid3">
+    <div class="concept">
+      <h4>① 切块</h4>
+      <p class="one">100 字一块，重叠 20 字</p>
+      <p class="note">第 0 块取第 0–99 字；第 1 块从第 80 字开始，取到第 179 字。重叠是为了避免一句话正好被切断，两边都读不到完整语义。</p>
+    </div>
+    <div class="concept">
+      <h4>② 向量化</h4>
+      <p class="one">一块 = 384 个浮点数</p>
+      <p class="note">存进 <code>doc_chunk.embedding</code>。维度必须和嵌入模型一致，所以表结构里写死 <code>VECTOR(384)</code>。</p>
+    </div>
+    <div class="concept">
+      <h4>③ 拆词项</h4>
+      <p class="one">中文二元组 + 英文词</p>
+      <p class="note">“索引失效”拆成“索引”“引失”“失效”；<code>LIKE</code>、<code>B+</code> 这类英文数字串保留完整词。</p>
+    </div>
+  </div>
+
+  <h3>3.2 核心代码：先删后插，一个事务</h3>
+  <p>下面这段是 <code>rag_index.py</code> 的 <code>_write_chunks()</code>，省略了 SQL 字符串拼接细节，但顺序和事务边界与源码一致。</p>
+
+  <div class="code-head"><span>rag_index.py · _write_chunks()</span><a href="project2/rag_index.py" target="_blank">打开源码（191–236 行）</a></div>
+<pre><code><span class="k">cur</span>.execute(<span class="s">"BEGIN"</span>)
+<span class="k">try</span>:
+    <span class="c"># 1) 先删这个来源的旧词项和旧分块：编辑后不会残留旧内容</span>
+    _delete_terms_of_source(cur, source_type, source_id)
+    cur.execute(<span class="s">"DELETE FROM doc_chunk WHERE source_type=... AND source_id=..."</span>)
+
+    <span class="c"># 2) 逐块写入向量，并拆出词项写倒排表</span>
+    <span class="k">for</span> i, (ch, vec) <span class="k">in</span> enumerate(zip(chunks, vecs)):
+        cur.execute(<span class="s">"INSERT INTO doc_chunk (...) VALUES (...)"</span>)
+        cur.execute(<span class="s">"SELECT LAST_INSERT_ID()"</span>)
+        chunk_id = int(cur.fetchone()[0])
+        tf = tokenize_tf(ch)          <span class="c"># 中文二元组 + 英文数字词</span>
+        cur.execute(<span class="s">"INSERT INTO chunk_term (chunk_id, term, tf) VALUES ..."</span>)
+
+    cur.execute(<span class="s">"COMMIT"</span>)
+<span class="k">except</span> Exception:
+    cur.execute(<span class="s">"ROLLBACK"</span>)          <span class="c"># 失败就整体回滚，不留半套索引</span>
+    <span class="k">raise</span></code></pre>
+
+  <div class="callout">
+    <span class="label">为什么</span>
+    向量和词项必须一起成功。如果只写了 <code>doc_chunk</code> 没写 <code>chunk_term</code>，关键词检索就查不到这块；反过来只写词项没写向量，语义检索又缺一条。<b>同一事务</b>是最省心的保证。
+  </div>
+
+  <h3>3.3 为什么 <code>doc_chunk</code> 要存课程、归属人、可见性</h3>
+  <p>这些信息都能从来源推出来（资料看它在哪张表，笔记恒为私有），但检索时如果每次都 <code>JOIN</code> 回 <code>teacher_material</code> / <code>student_note</code> 再判断权限，SQL 会变长、变慢，也容易漏条件。项目选择在写入时把权限需要的字段<b>冗余</b>到分块行上，检索时直接 <code>WHERE</code> 过滤。</p>
+
+  <div class="code-head"><span>schema.sql · doc_chunk（节选）</span><a href="project2/schema.sql" target="_blank">打开源码</a></div>
+<pre><code><span class="k">CREATE TABLE</span> doc_chunk (
+    chunk_id    <span class="k">INT AUTO_INCREMENT PRIMARY KEY</span>,
+    source_type <span class="k">VARCHAR</span>(20) <span class="k">NOT NULL</span>,   <span class="c">-- 四类来源之一</span>
+    source_id   <span class="k">INT NOT NULL</span>,              <span class="c">-- 来源表主键</span>
+    owner_id    <span class="k">VARCHAR</span>(50) <span class="k">NOT NULL</span>,    <span class="c">-- 归属人</span>
+    course_id   <span class="k">INT NOT NULL</span>,              <span class="c">-- 所属课程</span>
+    visibility  <span class="k">VARCHAR</span>(20) <span class="k">NOT NULL</span>,      <span class="c">-- course / private</span>
+    chunk_index <span class="k">INT NOT NULL</span>,              <span class="c">-- 同来源内序号</span>
+    content     <span class="k">TEXT NOT NULL</span>,
+    embedding   <span class="k">VECTOR</span>(384) <span class="k">NOT NULL</span>,     <span class="c">-- 与嵌入模型同维</span>
+
+    <span class="hl">UNIQUE (source_type, source_id, chunk_index)</span>,
+    <span class="hl">INDEX idx_chunk_course_owner (course_id, owner_id, visibility)</span>,
+    <span class="hl">INDEX idx_chunk_source (source_type, source_id)</span>
+);</code></pre>
+
+  <p class="note">这是为检索性能做的反规范化：同一个事实存了两份，一致性靠“建索引时一起写 + 重建时整源替换”来保证。</p>
+</section>
+
+<!-- ================= 04 ================= -->
+<section id="s04">
+  <div class="sec-head"><span class="sec-no">04</span><h2>增量维护：资料一改，索引怎么跟</h2></div>
+  <p class="sec-sub">不搞定时全量扫描，而是“业务动作发生时，顺手把这一条来源的索引换掉”。</p>
+
+  <h3>4.1 一张表看清所有同步时机</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:30%">业务动作</th><th style="width:34%">调用</th><th style="width:20%">visibility</th><th style="width:16%">入口</th></tr></thead>
+      <tbody>
+        <tr><td>教师上传资料</td><td><code>reindex_material(mid, "teacher")</code></td><td><code>course</code></td><td>app.py:818</td></tr>
+        <tr><td>学生上传私有资料</td><td><code>reindex_material(mid, "student")</code></td><td><code>private</code></td><td>app.py:818</td></tr>
+        <tr><td>修改资料标题 / 简介</td><td>重建该资料的分块</td><td>不变</td><td>app.py:872</td></tr>
+        <tr><td>删除资料（软删除）</td><td><code>delete_chunks(...)</code></td><td>—</td><td>app.py:842</td></tr>
+        <tr><td>新建 / 编辑笔记</td><td><code>reindex_note(nid, kind)</code></td><td><code>private</code></td><td>app.py:924 / 948</td></tr>
+        <tr><td>删除笔记</td><td><code>delete_chunks("student_note"/"teacher_note", nid)</code></td><td>—</td><td>app.py:966</td></tr>
+        <tr><td>初始化 / 修复</td><td><code>rebuild_all()</code></td><td>按来源</td><td>命令行</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>核心原则：<b>一次只动一条来源</b>。上传一份资料，只重建这份资料的分块；不会因为一份文件变化就重建全库。</p>
+
+  <h3>4.2 索引失败不能拖垮业务</h3>
+  <p>上传文件、写笔记是主流程；建索引是派生动作。所以所有增量调用都经过 <code>_try_index()</code> 包一层：</p>
+
+  <div class="code-head"><span>app.py · _try_index()</span><a href="project2/app.py" target="_blank">打开源码（96–101 行）</a></div>
+<pre><code><span class="k">def</span> _try_index(fn, *args):
+    <span class="s">"""增量建索引用: 失败只记日志, 不打断主业务流程."""</span>
+    <span class="k">try</span>:
+        fn(*args)
+    <span class="k">except</span> Exception <span class="k">as</span> e:
+        print(<span class="s">f"[app.py] 索引失败 {fn.__name__}{args}: {e}"</span>)</code></pre>
+
+  <p>这意味着：即使嵌入模型临时不可用、磁盘写入失败，用户仍然能上传成功，只是这份资料暂时检索不到。后续执行一次 <code>rebuild_all()</code> 就能补齐。<b>业务优先、索引最终一致</b>，这是有意的取舍。</p>
+
+  <h3>4.3 软删除的特殊处理</h3>
+  <p>资料删除是软删除：<code>status</code> 改成 <code>deleted</code>，行还在。重建索引时会先检查来源状态：</p>
+
+  <div class="code-head"><span>rag_index.py · reindex_material()</span><a href="project2/rag_index.py" target="_blank">打开源码（290–293 行）</a></div>
+<pre><code><span class="k">if</span> <span class="k">not</span> row <span class="k">or</span> row[6] != <span class="s">"active"</span>:
+    <span class="c"># 不存在或已软删除: 清掉它的 chunk</span>
+    delete_chunks(source_type, material_id)
+    <span class="k">return</span> 0</code></pre>
+
+  <p>如果同步这一步漏了，检索时还有第二道保险：<code>_alive_where()</code> 会用 <code>EXISTS</code> 检查来源是否还活着，已软删除的资料不会返回。后面第 08 节会讲第三道保险（全量重建清孤儿）。</p>
+</section>
+
+<!-- ================= 05 ================= -->
+<section id="s05">
+  <div class="sec-head"><span class="sec-no">05</span><h2>全量重建：rebuild_all() 到底做了什么</h2></div>
+  <p class="sec-sub">重建不是“删库重来”，只替换派生索引，业务数据一行不动。</p>
+
+  <h3>5.1 三步流程</h3>
+  <div class="pipeline">
+    <b>① 收集来源 ID</b>　<span class="sub">student_note / teacher_note / teacher_material / student_material</span><br>
+    <b>② 逐条重建</b>　　<span class="sub">每条来源调用 reindex_note / reindex_material，内部先删旧块再写新块</span><br>
+    <b>③ 清理孤儿分块</b>　<span class="sub">来源已删除或已软删除，但 doc_chunk 还残留的记录，整批 DELETE</span>
+  </div>
+
+  <div class="code-head"><span>rag_index.py · rebuild_all() 的孤儿清理（节选）</span><a href="project2/rag_index.py" target="_blank">打开源码（301–338 行）</a></div>
+<pre><code><span class="c">-- 教师资料：分块指向的来源已经不在“有效资料”里，就删掉</span>
+<span class="k">DELETE FROM</span> doc_chunk
+<span class="k">WHERE</span> source_type = <span class="s">'teacher_material'</span>
+  <span class="k">AND</span> source_id <span class="k">NOT IN</span> (
+      <span class="k">SELECT</span> material_id <span class="k">FROM</span> teacher_material <span class="k">WHERE</span> status = <span class="s">'active'</span>
+  );</code></pre>
+
+  <p>四类来源各执行一次同样的清理。这样即使历史上某次增量同步失败、或者资料被软删除后没来得及清索引，重建一次就能回到干净状态。</p>
+
+  <h3>5.2 为什么是“整源替换”，不是“逐块更新”</h3>
+  <ul>
+    <li><b>切块边界会变：</b>标题改一个字，后面所有块的内容都可能错位，逐块 diff 不可靠。</li>
+    <li><b>数量不大：</b>一份资料通常几块到几十块，整源删除重插成本很低。</li>
+    <li><b>幂等：</b>同一份资料重建多次，结果一致；配合 <code>UNIQUE(source_type, source_id, chunk_index)</code> 不会写出重复块。</li>
+  </ul>
+
+  <h3>5.3 重建后，历史问答引用为什么不会丢</h3>
+  <p>重建会删掉旧 <code>doc_chunk</code>，<code>chunk_id</code> 会变。如果 <code>qa_citation</code> 直接用外键指向 <code>chunk_id</code>，历史引用就会被级联清空。项目改成“<b>三元组 + 片段快照</b>”做稳定锚点：</p>
+
+  <div class="code-head"><span>schema.sql · qa_citation（节选）</span><a href="project2/schema.sql" target="_blank">打开源码</a></div>
+<pre><code><span class="k">CREATE TABLE</span> qa_citation (
+    qa_id       <span class="k">INT NOT NULL</span>,
+    source_type <span class="k">VARCHAR</span>(20) <span class="k">NOT NULL</span>,
+    source_id   <span class="k">INT NOT NULL</span>,
+    chunk_index <span class="k">INT NOT NULL</span>,
+    chunk_id    <span class="k">INT NULL</span>,            <span class="c">-- 软关联：重建后可能已指向别的块</span>
+    content_snippet <span class="k">VARCHAR</span>(200),     <span class="c">-- 引用片段快照</span>
+    <span class="hl">PRIMARY KEY (qa_id, source_type, source_id, chunk_index)</span>,
+    <span class="k">FOREIGN KEY</span> (qa_id) <span class="k">REFERENCES</span> qa_log(qa_id) <span class="k">ON DELETE CASCADE</span>
+);</code></pre>
+
+  <p>页面展示引用时优先用快照；只有三元组还能对上、<code>chunk_id</code> 也仍然有效时，才给“查看原文”的跳转。这样重建索引不会破坏历史记录，也不会把引用错误地指到新块上。</p>
+
+  <h3>5.4 现场怎么执行</h3>
+  <div class="code-head"><span>终端 · 重建派生索引</span><a href="project2/rag_index.py" target="_blank">rag_index.py</a></div>
+<pre><code><span class="c"># 在 project2 目录下执行；会在重建过程中自动补建 chunk_term（旧库升级）</span>
+python rag_index.py rebuild</code></pre>
+
+  <p>如果是旧数据库，<code>chunk_term</code> 这张新表不存在，<code>ensure_chunk_term_table()</code> 会用 <code>CREATE TABLE IF NOT EXISTS</code> 自动补建，不需要清空业务库，也不需要重新跑 <code>init_db.py</code>。</p>
+</section>
+
+<!-- ================= 06 ================= -->
+<section id="s06">
+  <div class="sec-head"><span class="sec-no">06</span><h2>倒排索引：关键词是怎么变成可查的</h2></div>
+  <p class="sec-sub">倒排的意思是：不是“文档里有哪些词”，而是“这个词出现在哪些文档块里”。</p>
+
+  <h3>6.1 表结构：一个词项一行</h3>
+  <div class="code-head"><span>schema.sql · chunk_term</span><a href="project2/schema.sql" target="_blank">打开源码</a></div>
+<pre><code><span class="k">CREATE TABLE</span> chunk_term (
+    chunk_id <span class="k">INT NOT NULL</span>,
+    term     <span class="k">VARCHAR</span>(50) <span class="k">NOT NULL</span>,  <span class="c">-- 中文二元组 / 英文数字词</span>
+    tf       <span class="k">INT NOT NULL DEFAULT</span> 1,   <span class="c">-- 词频</span>
+
+    <span class="hl">PRIMARY KEY (chunk_id, term)</span>,
+    <span class="k">FOREIGN KEY</span> (chunk_id) <span class="k">REFERENCES</span> doc_chunk(chunk_id)
+        <span class="k">ON DELETE CASCADE</span>,
+    <span class="hl">INDEX idx_term (term)</span>              <span class="c">-- 关键词检索的关键</span>
+);</code></pre>
+  <p class="note">复合主键的最左列是 <code>chunk_id</code>，所以按块删除词项（<code>WHERE chunk_id IN (...)</code>）也能直接走主键索引，不必全表扫描。</p>
+
+  <h3>6.2 中文怎么切：二元组，不追求语言学精度</h3>
+  <p>项目没有引入分词器，而是用规则切：中文连续片段取相邻两字，英文/数字保留完整词。以“索引失效”和“B+ 树索引”为例：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:36%">原文片段</th><th style="width:64%">写入 chunk_term 的词项</th></tr></thead>
+      <tbody>
+        <tr><td>索引失效</td><td><code>索引</code>、<code>引失</code>、<code>失效</code></td></tr>
+        <tr><td>B+ 树索引</td><td><code>b+</code>、<code>树索</code>、<code>索引</code></td></tr>
+        <tr><td>LIKE 前导模糊</td><td><code>like</code>、<code>前导</code>、<code>导模</code>、<code>模糊</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>“引失”这种词看起来没意义，但它保证了“索引失效”任意两个字连在一起都能被召回。代价是倒排表会大一些、噪声多一些，所以后面用 BM25 打分和置信度门控来压噪声。</p>
+
+  <h3>6.3 示意：倒排表里存了什么</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:22%">term</th><th style="width:26%">chunk_id</th><th style="width:14%">tf</th><th style="width:38%">说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>索引</code></td><td>101</td><td>2</td><td>第 101 块里出现 2 次</td></tr>
+        <tr><td><code>索引</code></td><td>102</td><td>1</td><td>第 102 块里出现 1 次</td></tr>
+        <tr><td><code>失效</code></td><td>101</td><td>1</td><td>同一块里的另一个词项</td></tr>
+        <tr><td><code>b+</code></td><td>101</td><td>1</td><td>英文数字词保留完整</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">chunk_id 为示意值。查询时 <code>WHERE term = '索引'</code> 先命中 <code>idx_term</code>，拿到 101、102 两个候选块，再回 <code>doc_chunk</code> 取正文和权限字段。</p>
+
+  <h3>6.4 查询 SQL：倒排表 JOIN 分块表</h3>
+  <div class="code-head"><span>rag_index.py · _lexical_search() 的核心 SQL</span><a href="project2/rag_index.py" target="_blank">打开源码（408–480 行）</a></div>
+<pre><code><span class="k">SELECT</span> d.source_type, d.source_id, d.chunk_index, d.content,
+       d.owner_id, d.course_id, d.visibility, d.chunk_id,
+       ct.term, ct.tf
+<span class="k">FROM</span> chunk_term ct
+<span class="k">JOIN</span> doc_chunk d <span class="k">ON</span> ct.chunk_id = d.chunk_id
+<span class="k">WHERE</span> ct.term <span class="k">IN</span> (<span class="s">'索引'</span>, <span class="s">'失效'</span>, <span class="s">'b+'</span>)
+  <span class="k">AND</span> ( <span class="c">/* 权限条件，下一节展开 */</span> )
+<span class="k">LIMIT</span> 2000;</code></pre>
+
+  <p>这条 SQL 只负责“把候选词项行取回来”，真正的 BM25 打分在 Python 里算：先统计每个词出现在多少块里（<code>df</code>）、全库块数和平均长度，再按公式逐块累加。这样 SQL 保持简单，打分逻辑也方便调参。</p>
+
+  <div class="callout">
+    <span class="label">BM25 一句话</span>
+    一个词越罕见（<code>df</code> 小），命中它越值钱；同一块里出现次数越多（<code>tf</code> 大）越相关，但收益会递减；块太长要做长度归一化，避免长块占便宜。
+  </div>
+
+  <h3>6.5 词项和分块必须同生共死</h3>
+  <p><code>chunk_term</code> 对 <code>doc_chunk</code> 有 <code>ON DELETE CASCADE</code>，但代码仍然显式删除词项：</p>
+  <div class="code-head"><span>rag_index.py · _delete_terms_of_source()</span><a href="project2/rag_index.py" target="_blank">打开源码（176–188 行）</a></div>
+<pre><code><span class="s">"""删除某来源所有 chunk 的词项; 返回被删除的 chunk_id 列表。
+不依赖外键级联, 保证任何环境都不会残留倒排词项."""</span>
+<span class="c"># 每 500 个 chunk_id 一批 DELETE，避免 IN (...) 列表过长</span>
+<span class="k">for</span> i <span class="k">in</span> range(0, len(ids), 500):
+    batch = ids[i:i + 500]
+    cur.execute(<span class="s">"DELETE FROM chunk_term WHERE chunk_id IN (...)"</span>)</code></pre>
+  <p>原因很实际：代码不把正确性押在级联上。显式删除更可控，也能按 500 一批控制单条 SQL 的长度；外键级联仍然保留，作为最后一道保险。</p>
+</section>
+
+<!-- ================= 07 ================= -->
+<section id="s07">
+  <div class="sec-head"><span class="sec-no">07</span><h2>向量检索：索引是怎么被“用上”的</h2></div>
+  <p class="sec-sub">重点不是向量本身，而是“权限过滤 + 距离排序 + 取前 K”能不能在一条 SQL 里完成。</p>
+
+  <h3>7.1 权限条件先展开</h3>
+  <p>学生的可检索范围是三块并集：已选课程的教师公共资料、自己上传的私有资料、自己的私有笔记。翻译成 SQL 就是：</p>
+
+  <div class="code-head"><span>rag_index.py · _perm_where() 展开后的学生条件</span><a href="project2/rag_index.py" target="_blank">打开源码（351–376 行）</a></div>
+<pre><code>(
+    course_id <span class="k">IN</span> (
+        <span class="k">SELECT</span> course_id <span class="k">FROM</span> enrollment
+        <span class="k">WHERE</span> student_id = <span class="s">'S1001'</span>
+    )
+    <span class="k">AND</span> visibility = <span class="s">'course'</span>
+)
+<span class="k">OR</span>
+(
+    owner_id = <span class="s">'S1001'</span> <span class="k">AND</span> visibility = <span class="s">'private'</span>
+)</code></pre>
+
+  <p>教师的条件同理：<code>course_id IN (SELECT ... FROM course WHERE teacher_id = ?)</code>，再加自己的私有笔记。未登录或未知角色直接 <code>1=0</code>，一条都查不到。</p>
+
+  <h3>7.2 一条 SQL 完成“过滤 + 排序 + 截断”</h3>
+  <div class="code-head"><span>rag_index.py · _vector_candidates()</span><a href="project2/rag_index.py" target="_blank">打开源码（391–405 行）</a></div>
+<pre><code><span class="k">SELECT</span> source_type, source_id, chunk_index, content, owner_id,
+       course_id, visibility, chunk_id,
+       <span class="hl">L2_DISTANCE(embedding, [0.0123, ...]) AS dist</span>
+<span class="k">FROM</span> doc_chunk
+<span class="k">WHERE</span> ( <span class="c">/* 权限条件 */</span> )
+  <span class="k">AND</span> ( <span class="c">/* 来源存活校验：EXISTS 各来源表 */</span> )
+<span class="hl">ORDER BY L2_DISTANCE(embedding, [0.0123, ...])</span>
+<span class="k">LIMIT</span> 30;</code></pre>
+
+  <div class="kv">
+    <b>WHERE</b><span>先砍掉无权、已删除的块，候选集变小。</span>
+    <b>ORDER BY</b><span>对剩下的块逐条算 L2 距离，按相似度排序。</span>
+    <b>LIMIT</b><span>只取前 30 条，避免把整库内容带回应用层。</span>
+  </div>
+
+  <h3>7.3 为什么不能“先取回来再过滤”</h3>
+  <p>如果先查全库 Top30，再在 Python 里按权限删掉，会出现两个问题：</p>
+  <ul>
+    <li><b>正确性：</b>删完后可能只剩 3 条，甚至 0 条，Top-K 被“越权结果”占满。</li>
+    <li><b>安全性：</b>未授权正文已经进入应用内存、日志或调试输出，权限边界已经被突破。</li>
+  </ul>
+  <p>项目的做法是<b>权限条件下推到 SQL</b>：数据库只返回可见块，应用层拿到的就是最终候选集。这与“检索候选资料必须做权限限制”的验收要求是同一件事。</p>
+
+  <h3>7.4 索引在向量查询里起了什么作用</h3>
+  <p>需要说清楚：<b>向量列本身没有建 ANN 索引</b>。当前数据量小，项目选择精确计算 L2 距离，结果更稳定，也避免 ANN 近似带来的漏召回。优化器能利用的是 <code>doc_chunk</code> 上的普通索引，用来先缩小候选集：</p>
+  <ul>
+    <li><code>idx_chunk_course_owner(course_id, owner_id, visibility)</code>：先按 <code>course_id</code> 定位候选，再用索引里的 <code>visibility</code> 过滤“课程公开”这一支。</li>
+    <li><code>idx_chunk_source(source_type, source_id)</code>：重建 / 删除时按来源定位，不参与问答排序。</li>
+  </ul>
+
+  <div class="callout red">
+    <span class="label">边界</span>
+    权限条件是 <code>OR</code> 连接的两支。第二支以 <code>owner_id</code> 开头，按最左前缀原理用不上 <code>(course_id, owner_id, visibility)</code> 这条复合索引。数据量大时可以再补 <code>(owner_id, visibility)</code>；现在数据量小，优化器也可能直接全表过滤，影响不明显。现场如果被问到，这样回答是准确的。
+  </div>
+
+  <div class="eg">
+    <p><b>同一个问题，两个学生看到不同结果：</b>问“索引失效怎么办”，S1001 选了数据库课，能召回该课教师资料；S1002 没选这门课，只能看到自己的笔记。区别就来自那条 <code>course_id IN (SELECT ... FROM enrollment ...)</code> 子查询，而不是前端隐藏。</p>
+  </div>
+
+  <h3>7.5 距离怎么变成得分</h3>
+  <p>向量模式返回的得分是 <code>1 / (1 + 距离)</code>，距离越小得分越接近 1，方便页面统一展示。关键词模式的得分是 BM25 原始分，两者不直接比较，所以页面会同时显示“检索方式”和得分数值。</p>
+</section>
+
+<!-- ================= 08 ================= -->
+<section id="s08">
+  <div class="sec-head"><span class="sec-no">08</span><h2>怎么验证：索引真的建了、真的用上了、真的清干净了</h2></div>
+  <p class="sec-sub">不靠肉眼判断，用三条命令 + 三组 SQL 现场核对。</p>
+
+  <h3>8.1 三组演示命令</h3>
+  <div class="code-head"><span>终端 · 只读，不改数据</span><a href="project2/demo_sql.py" target="_blank">demo_sql.py</a></div>
+<pre><code><span class="k">cd</span> project2
+python demo_sql.py index    <span class="c"># 索引定义 + EXPLAIN 执行计划</span>
+python demo_sql.py rag      <span class="c"># 可见分块数 vs 全库分块数</span>
+python demo_sql.py check    <span class="c"># 孤儿分块 / 超额学分等一致性检查</span></code></pre>
+
+  <p class="note">脚本只执行 SELECT / SHOW / EXPLAIN，结束时正常 close 落库。运行前先停掉 <code>app.py</code>，避免两个进程同时打开嵌入式数据库目录。</p>
+
+  <h3>8.2 验证一：索引确实存在</h3>
+  <div class="code-head"><span>SQL · 查看 enrollment 的索引</span><a href="project2/demo_sql.py" target="_blank">demo_sql.py:145–154</a></div>
+<pre><code><span class="k">SELECT</span> index_name, non_unique, seq_in_index, column_name
+<span class="k">FROM</span> information_schema.statistics
+<span class="k">WHERE</span> table_schema = <span class="s">'project2'</span> <span class="k">AND</span> table_name = <span class="s">'enrollment'</span>
+<span class="k">ORDER BY</span> index_name, seq_in_index;</code></pre>
+
+  <p>期望能看到 <code>PRIMARY</code>、UNIQUE 对应的索引（通常以首列 <code>student_id</code> 命名）、<code>idx_enrollment_student</code>、<code>idx_enrollment_course</code>。这一条同时证明“DDL 里写的索引”和“数据库里真实存在的索引”没有脱节。</p>
+
+  <h3>8.3 验证二：查询确实走索引</h3>
+  <div class="code-head"><span>SQL · EXPLAIN 看执行计划</span><a href="project2/demo_sql.py" target="_blank">demo_sql.py:151–154</a></div>
+<pre><code><span class="k">EXPLAIN SELECT</span> course_id <span class="k">FROM</span> enrollment
+<span class="k">WHERE</span> student_id = <span class="s">'S1001'</span>;</code></pre>
+
+  <p>重点看两列：<code>key</code> 是实际使用的索引，<code>rows</code> 是预估扫描行数。期望 <code>key</code> 指向学生相关索引，<code>rows</code> 明显小于全表行数。如果 <code>key</code> 为空、<code>type=ALL</code>，说明优化器选择了全表扫描，需要结合数据量解释。</p>
+
+  <h3>8.4 验证三：检索索引没有孤儿</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:30%">检查项</th><th style="width:44%">SQL 核心</th><th style="width:26%">期望</th></tr></thead>
+      <tbody>
+        <tr><td>孤儿分块</td><td><code>doc_chunk LEFT JOIN 来源表 ... IS NULL</code></td><td>0 行</td></tr>
+        <tr><td>孤儿词项</td><td><code>chunk_term LEFT JOIN doc_chunk ... IS NULL</code></td><td>0 行</td></tr>
+        <tr><td>可见分块数</td><td>带权限 WHERE 的 COUNT vs 全库 COUNT</td><td>通常小于后者</td></tr>
+        <tr><td>同源重复块</td><td>按 <code>(source_type, source_id, chunk_index)</code> GROUP BY HAVING COUNT &gt; 1</td><td>0 行</td></tr>
+        <tr><td>同块重复词项</td><td>按 <code>(chunk_id, term)</code> GROUP BY HAVING COUNT &gt; 1</td><td>0 行</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="code-head"><span>SQL · 孤儿词项对账</span><span>期望 0</span></div>
+<pre><code><span class="k">SELECT</span> COUNT(*) <span class="k">AS</span> orphan_terms
+<span class="k">FROM</span> chunk_term ct
+<span class="k">LEFT JOIN</span> doc_chunk d <span class="k">ON</span> d.chunk_id = ct.chunk_id
+<span class="k">WHERE</span> d.chunk_id <span class="k">IS NULL</span>;</code></pre>
+
+  <p>最后一条是“同源重复块”的核对，直接验证 <code>UNIQUE(source_type, source_id, chunk_index)</code> 是否真的生效：</p>
+
+  <div class="code-head"><span>SQL · 同源重复块</span><span>期望 0 行</span></div>
+<pre><code><span class="k">SELECT</span> source_type, source_id, chunk_index, COUNT(*) <span class="k">AS</span> n
+<span class="k">FROM</span> doc_chunk
+<span class="k">GROUP BY</span> source_type, source_id, chunk_index
+<span class="k">HAVING</span> COUNT(*) &gt; 1;</code></pre>
+
+  <h3>8.5 三层兜底，一条链</h3>
+  <div class="grid3">
+    <div class="concept">
+      <h4>第一层：同步删</h4>
+      <p class="one">业务动作发生时清理</p>
+      <p class="note">删除资料 / 笔记时调用 <code>delete_chunks()</code>，先删词项再删分块，正常路径不留垃圾。</p>
+    </div>
+    <div class="concept">
+      <h4>第二层：检索拦</h4>
+      <p class="one">SQL 里做存活校验</p>
+      <p class="note"><code>_alive_where()</code> 用 <code>EXISTS</code> 检查来源是否还在，软删除内容不会被召回。</p>
+    </div>
+    <div class="concept">
+      <h4>第三层：重建清</h4>
+      <p class="one">全量重建清孤儿</p>
+      <p class="note"><code>rebuild_all()</code> 末尾四条 <code>DELETE ... NOT IN</code>，把历史遗漏一次性清干净。</p>
+    </div>
+  </div>
+
+  <div class="callout green">
+    <span class="label">怎么讲</span>
+    我们不假设“同步一定成功”。正常路径靠增量删除，异常路径靠检索时校验，历史遗漏靠重建清理。三层都指向同一个结果：<b>已删除的内容不该被搜到</b>。
+  </div>
+</section>
+
+<!-- ================= 09 ================= -->
+<section id="s09">
+  <div class="sec-head"><span class="sec-no">09</span><h2>验收口径与可能追问</h2></div>
+  <p class="sec-sub">先给一段 60 秒能讲完的版本，再准备细节追问。</p>
+
+  <h3>9.1 60 秒口述版</h3>
+  <div class="callout">
+    <p><b>总：</b>我们的索引分两层。</p>
+    <p><b>第一层是关系索引：</b>建表时按真实查询建了 14 个显式索引，比如按学号查课表、按课程统计人数、按学生和时间列选退履历。复合索引把等值列放前面、排序列放后面，能省掉额外排序。主键和 UNIQUE 也兼做索引。</p>
+    <p><b>第二层是知识库索引：</b>资料和笔记先抽文本、按 100 字切块、生成 384 维向量写入 <code>doc_chunk</code>，同一块再拆成中文二元组写入 <code>chunk_term</code> 倒排表，两边在同一个事务里替换。</p>
+    <p><b>维护：</b>上传、改标题、删资料、笔记增删改都会触发这一条来源的增量重建；索引失败只记日志，不阻断业务，最后可以用 <code>python rag_index.py rebuild</code> 全量补齐。</p>
+    <p><b>检索：</b>向量和关键词两路都把权限条件写进 SQL 的 WHERE，不是先取回内存再过滤；关键词走 <code>idx_term</code>，向量按 L2 距离排序取前 30。</p>
+    <p><b>验证：</b><code>demo_sql.py index</code> 看索引和 EXPLAIN，<code>rag</code> 看可见分块数，<code>check</code> 看孤儿分块，期望都是 0 或符合预期。</p>
+  </div>
+
+  <h3>9.2 高频追问</h3>
+
+  <details class="qa">
+    <summary>为什么不用 LIKE '%关键词%' 做检索？</summary>
+    <div class="ans">
+      <p>前置通配符让 B+ 树无法确定扫描起点，只能全表扫描。数据量一上来就慢，而且无法按相关度排序。所以项目把词项拆出来存倒排表，用 <code>term = ?</code> 的等值条件命中 <code>idx_term</code>，再用 BM25 打分。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>索引是不是越多越好？</summary>
+    <div class="ans">
+      <p>不是。每个索引都会增加写入成本、占用空间，还可能干扰优化器。项目坚持“先有查询再建索引”，每条索引都能对应到具体 SQL；<code>idx_enrollment_student</code> 与 UNIQUE 最左列重叠，属于可优化项，保留是为了让索引更窄、执行计划更明确。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>为什么 doc_chunk 要冗余 course_id、owner_id、visibility？</summary>
+    <div class="ans">
+      <p>为了让权限条件下推到检索 SQL，避免每次检索都 JOIN 回四张来源表再过滤。这是为读性能做的反规范化，一致性由“建索引时一起写”和“全量重建整源替换”保证。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>索引建失败会不会影响上传？</summary>
+    <div class="ans">
+      <p>不会。增量建索引统一走 <code>_try_index()</code>，异常只记日志，业务事务已经提交。代价是这份资料暂时检索不到，执行一次全量重建即可补齐，属于最终一致。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>重建索引后，以前的问答引用为什么还在？</summary>
+    <div class="ans">
+      <p>因为 <code>qa_citation</code> 没有用外键指向 <code>doc_chunk.chunk_id</code>。重建会换掉 chunk_id，历史引用会跟着丢。项目改成保存 <code>source_type + source_id + chunk_index</code> 三元组和内容片段快照，chunk_id 只做软关联，对不上就不给跳转。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>向量检索有没有建 ANN 索引？</summary>
+    <div class="ans">
+      <p>没有。当前数据量小，项目选择精确计算 L2 距离，避免近似索引漏召回；优化器利用的是 <code>doc_chunk</code> 上的普通索引先缩小候选集。如果数据量增长，可以再引入 ANN 索引，表结构不用改。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>权限过滤为什么一定要写进 SQL？</summary>
+    <div class="ans">
+      <p>两个原因。正确性上，先取全库 Top-K 再删越权结果，会让 Top-K 被占满、结果不足；安全性上，未授权正文已经进入应用内存和日志。下推到 WHERE 后，数据库只返回可见块，应用层拿到的就是最终候选集。</p>
+    </div>
+  </details>
+
+  <details class="qa">
+    <summary>现场让你加一个索引，怎么做？</summary>
+    <div class="ans">
+      <p>先写 <code>EXPLAIN</code> 看当前计划和 <code>rows</code>，再 <code>ALTER TABLE ... ADD INDEX ...</code>，然后同样的 SQL 再 <code>EXPLAIN</code> 对比 <code>key</code> 和 <code>rows</code>。最后补一句代价：索引会增加写入成本和空间，只有确认这条查询高频才值得加。</p>
+    </div>
+  </details>
+
+  <h3>9.3 索引失效的常见场景（老师可能会问）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:34%">场景</th><th style="width:36%">例子</th><th style="width:30%">怎么避免</th></tr></thead>
+      <tbody>
+        <tr><td>前导模糊匹配</td><td><code>LIKE '%索引%'</code></td><td>改倒排表 / 全文索引</td></tr>
+        <tr><td>索引列上做函数运算</td><td><code>YEAR(created_at) = 2026</code></td><td>改成范围条件</td></tr>
+        <tr><td>隐式类型转换</td><td>字符串列与数字比较</td><td>类型保持一致</td></tr>
+        <tr><td>违反最左前缀</td><td>只查复合索引第二列</td><td>调整索引顺序或补索引</td></tr>
+        <tr><td>OR 一侧无索引</td><td><code>a = ? OR b = ?</code>，b 无索引</td><td>两边都建索引或改写</td></tr>
+        <tr><td>区分度太低</td><td>性别、状态只有两三个值</td><td>不单独建，放复合索引里</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout gold">
+    <span class="label">最后一句</span>
+    索引设计的本质不是背数据结构，而是<b>把真实查询翻译成数据库能快速执行的访问路径</b>。关系索引交给 DDL，检索索引交给建索引流水线，维护和验证再用事务、兜底和 EXPLAIN 闭环。
+  </div>
+</section>
+
+<div class="foot">
+  <p><b>对应源码（点击可打开）：</b>
+    <a href="project2/schema.sql" target="_blank">schema.sql</a> ·
+    <a href="project2/rag_index.py" target="_blank">rag_index.py</a> ·
+    <a href="project2/app.py" target="_blank">app.py</a> ·
+    <a href="project2/demo_sql.py" target="_blank">demo_sql.py</a> ·
+    <a href="project2/需求分析与数据库设计.md" target="_blank">需求分析与数据库设计.md</a> ·
+    <a href="project2/测试用例与结果.md" target="_blank">测试用例与结果.md</a>
+  </p>
+  <p>行号按当前工作区文件标注；若代码后续调整，以源码为准。索引数量、表数量与设计文档同步维护。</p>
+</div>
+
+</div>
+</main>
+</div>
+
+<button class="totop" id="totop" title="回到顶部" aria-label="回到顶部">↑</button>
+
+<script>
+(function () {
+  // 代码块复制按钮：优先放进代码头，避免遮挡第一行代码
+  document.querySelectorAll('pre').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.type = 'button';
+    btn.textContent = '复制';
+    var head = pre.previousElementSibling;
+    if (head && head.classList && head.classList.contains('code-head')) {
+      btn.classList.add('in-head');
+      var right = document.createElement('span');
+      right.className = 'head-right';
+      var extras = Array.prototype.slice.call(head.children, 1);
+      extras.forEach(function (el) { right.appendChild(el); });
+      right.appendChild(btn);
+      head.appendChild(right);
+    } else {
+      pre.appendChild(btn);
+    }
+    btn.addEventListener('click', function () {
+      var text = pre.innerText;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          btn.textContent = '已复制';
+          setTimeout(function () { btn.textContent = '复制'; }, 1200);
+        }).catch(function () { btn.textContent = '复制失败'; });
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); btn.textContent = '已复制'; }
+        catch (e) { btn.textContent = '复制失败'; }
+        document.body.removeChild(ta);
+        setTimeout(function () { btn.textContent = '复制'; }, 1200);
+      }
+    });
+  });
+
+  // 阅读进度
+  var bar = document.getElementById('progress');
+  var topBtn = document.getElementById('totop');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? (h.scrollTop || document.body.scrollTop) / max : 0;
+    bar.style.width = (p * 100).toFixed(2) + '%';
+    if (p > 0.06) { topBtn.classList.add('show'); }
+    else { topBtn.classList.remove('show'); }
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  topBtn.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // 目录高亮
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var sections = links.map(function (a) {
+    var id = a.getAttribute('href');
+    return document.querySelector(id);
+  });
+  function syncActive() {
+    var pos = window.scrollY + 120;
+    var current = 0;
+    sections.forEach(function (sec, i) {
+      if (sec && sec.offsetTop <= pos) { current = i; }
+    });
+    links.forEach(function (a, i) {
+      if (i === current) { a.classList.add('active'); }
+      else { a.classList.remove('active'); }
+    });
+  }
+  window.addEventListener('scroll', syncActive, { passive: true });
+  syncActive();
+
+  // 展开问答时刷新一次进度（内容高度变化）
+  document.querySelectorAll('details.qa').forEach(function (d) {
+    d.addEventListener('toggle', onScroll);
+  });
+})();
+</script>
+</body>
+</html>

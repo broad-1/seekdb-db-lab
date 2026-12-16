@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>验收前置知识 · 数据库与智能检索</title>
+<style>
+:root{
+  --paper:#f3f1ea; --card:#fffdf8; --ink:#1d1c19; --muted:#6c675d;
+  --line:#ddd6c6; --line2:#c9c0aa; --accent:#31566e; --accent2:#23414f;
+  --seal:#a23a2a; --green:#2f6b4f; --gold:#8f742c;
+  --soft-blue:#e8eff4; --soft-green:#e8f1eb; --soft-gold:#f7f0dc; --soft-red:#f7e8e4;
+  --serif:"Songti SC","STSong","SimSun",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --mono:"Cascadia Code",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.75}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.92em;background:#f1ede2;padding:1px 4px;border-radius:3px}
+::selection{background:#d9e6ee}
+
+.shell{display:grid;grid-template-columns:246px minmax(0,1fr);max-width:1440px;margin:0 auto}
+.side{position:sticky;top:0;height:100vh;overflow:auto;padding:24px 16px 36px;border-right:1px solid var(--line);background:rgba(255,253,248,.62)}
+.main{padding-bottom:90px}
+.inner{max-width:1020px;margin:0 auto;padding:32px 38px 0}
+
+.side .mark{font-family:var(--serif);font-size:20px;line-height:1.35}
+.side .mark small{display:block;font-family:var(--sans);font-size:10.5px;color:var(--muted);letter-spacing:.16em;margin-top:6px}
+.side-search{margin:16px 0 10px}
+.side-search input{width:100%;border:1px solid var(--line2);background:var(--card);border-radius:7px;padding:7px 10px;font-size:12.5px;outline:none}
+.side-search input:focus{border-color:var(--accent)}
+.side-search .hint{font-size:11px;color:var(--muted);margin-top:5px}
+.toc{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
+.toc a{display:flex;gap:8px;align-items:baseline;text-decoration:none;color:#3f3d37;padding:7px 4px;border-bottom:1px dotted #e6e0d2;font-size:12.8px}
+.toc a:hover,.toc a.active{color:var(--accent);font-weight:700}
+.toc .num{font-family:var(--mono);font-size:10.5px;color:var(--muted);min-width:18px}
+.side-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}
+.btn{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+
+.hero{position:relative;padding:36px 0 26px;border-bottom:1px solid var(--line)}
+.kicker{font-size:11px;letter-spacing:.18em;color:var(--seal);font-weight:700}
+h1{font-family:var(--serif);font-size:37px;line-height:1.28;margin:9px 0 10px}
+.lede{max-width:780px;color:#4d4941;margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:17px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:12px}
+.fact b{font-family:var(--mono);font-size:13px;margin-right:4px;color:var(--accent2)}
+.stamp{position:absolute;right:6px;top:30px;transform:rotate(-6deg);border:2px solid var(--seal);color:var(--seal);border-radius:8px;padding:7px 11px;font-family:var(--serif);font-size:16px;line-height:1.25;letter-spacing:.1em;text-align:center;opacity:.85}
+.note{font-size:12.5px;color:var(--muted)}
+
+section{margin-top:34px;scroll-margin-top:16px}
+.sec-head{display:flex;align-items:baseline;gap:11px;border-bottom:2px solid var(--ink);padding-bottom:7px;margin-bottom:14px}
+.sec-no{font-family:var(--mono);font-size:11.5px;color:var(--seal);letter-spacing:.06em}
+h2{font-family:var(--serif);font-size:24px;margin:0;line-height:1.35}
+h3{font-size:16px;margin:22px 0 8px}
+h4{font-size:14.5px;margin:14px 0 5px}
+p{margin:7px 0}
+ul,ol{margin:7px 0;padding-left:21px}
+li{margin:4px 0}
+.sec-sub{color:var(--muted);font-size:13px;margin:-4px 0 16px}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:980px){
+  .shell{grid-template-columns:1fr}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+  .inner{padding:22px 17px 0}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .stamp{display:none}
+  h1{font-size:29px}
+}
+
+.concept{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 15px;margin:9px 0}
+.concept h4{margin:0 0 5px;font-size:14.5px}
+.concept .one{font-weight:700;color:var(--accent2);font-size:14px;margin:4px 0 6px}
+.concept .where{font-size:12.6px;color:#4c5c64;background:var(--soft-blue);border-radius:5px;padding:5px 8px;margin-top:7px}
+.concept .ask{font-size:12.4px;color:#6b5424;background:var(--soft-gold);border-radius:5px;padding:5px 8px;margin-top:6px}
+.concept .ask::before{content:"可能追问：";font-weight:700}
+.concept .where::before{content:"项目里：";font-weight:700}
+.concept .eg{margin-top:7px}
+
+.eg{background:#fbf8ee;border:1px dashed var(--line2);border-radius:7px;padding:8px 10px;margin-top:8px;font-size:12.6px;color:#46423a}
+.eg::before{content:"例子";display:inline-block;font-size:10.5px;font-weight:700;color:var(--gold);border:1px solid #e1d3a8;background:var(--soft-gold);border-radius:99px;padding:0 6px;margin-right:6px;vertical-align:1px}
+.eg p{margin:4px 0}
+.eg ul,.eg ol{margin:4px 0;padding-left:18px}
+.eg li{margin:2px 0}
+.eg table{font-size:12px;margin:6px 0}
+.eg th,.eg td{padding:4px 7px}
+.eg b{color:var(--ink)}
+
+.callout{border-left:3px solid var(--accent);background:#eef3f6;padding:9px 13px;border-radius:0 7px 7px 0;margin:11px 0;font-size:13.6px}
+.callout.red{border-left-color:var(--seal);background:var(--soft-red)}
+.callout.green{border-left-color:var(--green);background:var(--soft-green)}
+.callout.gold{border-left-color:var(--gold);background:var(--soft-gold)}
+.callout b{color:var(--ink)}
+
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.2px;background:var(--card)}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f4f0e5;font-size:12.5px}
+tr:nth-child(even) td{background:#fdfbf6}
+td code{font-size:11.8px}
+
+pre{position:relative;background:#24251f;color:#eee9da;border-radius:8px;padding:13px 14px;overflow:auto;font-size:12.2px;line-height:1.62;margin:9px 0}
+pre code{background:none;padding:0;color:inherit;font-size:inherit}
+pre .c{color:#9aa08d}
+pre .k{color:#e8b567}
+pre .s{color:#b8d7a3}
+.copy{position:absolute;right:7px;top:7px;border:1px solid #56584f;background:#2f302b;color:#d8d3c6;font-size:10.5px;border-radius:4px;padding:2px 7px;cursor:pointer}
+.copy:hover{border-color:#c9a24b;color:#f3d79a}
+
+details.qa{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 13px;margin:7px 0}
+details.qa summary{cursor:pointer;font-weight:700;font-size:13.8px;line-height:1.6}
+details.qa summary::marker{color:var(--accent)}
+details.qa .ans{font-size:13.5px;color:#3d3a33;margin-top:7px;border-top:1px dashed var(--line);padding-top:7px}
+details.qa[open]{border-color:var(--accent)}
+
+.check{display:flex;gap:9px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--card);margin:6px 0}
+.check input{margin-top:4px;accent-color:var(--green);width:15px;height:15px;flex:0 0 auto}
+.check label{cursor:pointer;font-size:13.6px}
+.check.done label{color:var(--muted);text-decoration:line-through}
+.progress{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted);margin-top:8px}
+.bar{flex:1;height:6px;background:#e5dfd1;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
+
+.pipeline{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:13px 15px;font-family:var(--mono);font-size:12.2px;line-height:2.05;overflow:auto}
+.pipeline b{color:var(--seal)}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:99px;border:1px solid;margin-left:4px;vertical-align:2px;white-space:nowrap}
+.tag.core{color:var(--seal);border-color:#dfb6ae;background:var(--soft-red)}
+.tag.opt{color:var(--gold);border-color:#e1d3a8;background:var(--soft-gold)}
+
+.foot{margin-top:38px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:10.3pt}
+  .shell{display:block;max-width:none}
+  .side,.copy,.side-actions,.side-search,.no-print{display:none!important}
+  .inner{padding:0;max-width:none}
+  .hero{padding-top:0}
+  h1{font-size:23pt}
+  section{margin-top:16pt}
+  .concept,.callout,pre,table,details.qa,.check,.eg{break-inside:avoid}
+  pre{background:#f6f6f2;color:#111;border:1px solid #ccc}
+  pre .c,pre .k,pre .s{color:#333}
+  a{color:#111;text-decoration:none}
+  .stamp{display:block;right:0;top:8pt}
+  details.qa{page-break-inside:avoid}
+  details.qa .ans{display:block!important}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<aside class="side">
+  <div class="mark">验收前置知识<small>DATABASE + RAG · 速查</small></div>
+
+  <div class="side-search">
+    <input id="filter" type="search" placeholder="搜概念，如 外键 / BM25 / 事务">
+    <div class="hint" id="filterHint">输入关键词过滤下方卡片</div>
+  </div>
+
+  <ul class="toc">
+    <li><a href="#how"><span class="num">00</span>怎么用</a></li>
+    <li><a href="#db"><span class="num">01</span>数据库基础</a></li>
+    <li><a href="#sql"><span class="num">02</span>SQL 查询</a></li>
+    <li><a href="#tx"><span class="num">03</span>事务与并发</a></li>
+    <li><a href="#auth"><span class="num">04</span>权限与安全</a></li>
+    <li><a href="#rag"><span class="num">05</span>智能检索 / RAG</a></li>
+    <li><a href="#map"><span class="num">06</span>项目地图</a></li>
+    <li><a href="#qa"><span class="num">07</span>验收问答</a></li>
+    <li><a href="#quiz"><span class="num">08</span>自测</a></li>
+    <li><a href="#cheat"><span class="num">09</span>考前一张纸</a></li>
+  </ul>
+
+  <div class="side-actions">
+    <button class="btn" onclick="window.print()">打印 / 存 PDF</button>
+    <button class="btn" id="reset">重置自测</button>
+  </div>
+</aside>
+
+<main class="main">
+<div class="inner">
+
+<header class="hero">
+  <div class="kicker">ACCEPTANCE PREREQUISITES · 题目二</div>
+  <h1>验收前，你至少要懂这些<br>数据库与智能检索基础</h1>
+  <p class="lede">
+    这份材料不是数据库教材，而是把验收现场可能追问的概念，压缩成“一句话解释 + 小例子 + 项目里的位置 + 可能追问”。
+    先过一遍概念和例子，再用最后一页的口径复述；遇到不会的，回到对应卡片补。
+  </p>
+  <div class="facts">
+    <span class="fact"><b>9</b>张表</span>
+    <span class="fact"><b>24</b>条 SQL</span>
+    <span class="fact"><b>40</b>题评测</span>
+    <span class="fact"><b>7</b>个验收点</span>
+    <span class="fact"><b>5</b>秒轮询</span>
+  </div>
+  <div class="stamp">验收<br>前置</div>
+</header>
+
+<!-- ================= 00 ================= -->
+<section id="how">
+  <div class="sec-head"><span class="sec-no">00</span><h2>怎么用这份材料</h2></div>
+  <p class="sec-sub">建议按“概念 → 项目 → 口述”三遍过，不要只背名词。</p>
+
+  <div class="grid3">
+    <div class="concept">
+      <h4>第一遍：认概念</h4>
+      <p class="one">看懂每个词在说什么</p>
+      <p class="note">先读“一句话解释”，不用记细节；遇到陌生词再查下面的表。</p>
+    </div>
+    <div class="concept">
+      <h4>第二遍：对项目</h4>
+      <p class="one">知道它在项目哪里出现</p>
+      <p class="note">每个概念下面的“项目里”就是答题时的证据，能指到文件或页面。</p>
+    </div>
+    <div class="concept">
+      <h4>第三遍：能口述</h4>
+      <p class="one">用自己的话讲 30 秒</p>
+      <p class="note">用第 07 节的问答和第 08 节自测检查；卡住的回到卡片。</p>
+    </div>
+  </div>
+
+  <div class="callout green">
+    <b>验收口径：</b>课程重点是数据库设计与应用开发。智能检索是扩展能力，不要求你推导 BM25 公式或训练模型；
+    但你要能解释“为什么这样设计、数据从哪里来、权限怎么生效、结果怎么验证”。
+  </div>
+
+  <h3>0.1 一个贯穿全篇的小例子</h3>
+  <p>后面的概念都尽量回到这套最小数据上。为便于阅读只列相关行；数字取自当前库快照，测试数据增删后会变。</p>
+
+  <div class="grid2">
+    <div class="eg">
+      <b>user（账号）</b>
+      <table>
+        <tr><th>user_id</th><th>username</th><th>role</th><th>real_name</th></tr>
+        <tr><td>1</td><td>T1001</td><td>teacher</td><td>刘博</td></tr>
+        <tr><td>2</td><td>T1002</td><td>teacher</td><td>陈娟</td></tr>
+        <tr><td>4</td><td>202700130102</td><td>student</td><td>张查理</td></tr>
+        <tr><td>5</td><td>202700130103</td><td>student</td><td>李大伟</td></tr>
+        <tr><td>8</td><td>T1003</td><td>teacher</td><td>王芳</td></tr>
+        <tr><td>10</td><td>T1005</td><td>teacher</td><td>孙宇</td></tr>
+      </table>
+      <b>course（课程）</b>
+      <table>
+        <tr><th>course_id</th><th>name</th><th>teacher_id</th><th>capacity</th><th>credits</th></tr>
+        <tr><td>1</td><td>数据库原理</td><td>1</td><td>9</td><td>3.5</td></tr>
+        <tr><td>5</td><td>算法设计与分析</td><td>8</td><td>40</td><td>3.0</td></tr>
+        <tr><td>8</td><td>软件工程</td><td>10</td><td>50</td><td>3.0</td></tr>
+        <tr><td>12</td><td>编译原理</td><td>2</td><td>5</td><td>4.0</td></tr>
+      </table>
+    </div>
+
+    <div class="eg">
+      <b>enrollment（选课，节选）</b>
+      <table>
+        <tr><th>student_id</th><th>course_id</th><th>enrolled_at</th></tr>
+        <tr><td>4</td><td>1</td><td>2026-12-13</td></tr>
+        <tr><td>5</td><td>1</td><td>2026-12-13</td></tr>
+        <tr><td>5</td><td>5</td><td>2026-12-13</td></tr>
+        <tr><td>5</td><td>8</td><td>2026-12-13</td></tr>
+      </table>
+      <b>doc_chunk（检索片段，节选）</b>
+      <table>
+        <tr><th>chunk_id</th><th>来源</th><th>course_id</th><th>owner_id</th><th>visibility</th><th>内容</th></tr>
+        <tr><td>4</td><td>note#4</td><td>1</td><td>4</td><td>private</td><td>关系代数笔记</td></tr>
+        <tr><td>22</td><td>material#2</td><td>1</td><td>1</td><td>course</td><td>第2章-关系模型</td></tr>
+        <tr><td>24</td><td>material#2</td><td>1</td><td>1</td><td>course</td><td>超键 / 候选键 / 主键</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>先记住这条线：</b>刘博开《数据库原理》（course 1），容量 9，当前正好 9 人，已经满员；
+    张查理（4）和李大伟（5）都在名单里。张查理写了一条私有笔记《关系代数笔记》（chunk 4，<code>visibility='private'</code>），
+    李大伟虽然也选了同一门课，却看不到这条笔记。李大伟问“超键”，系统只会在他的权限范围内检索，
+    命中课程资料里的 chunk 24，而不会拿张查理的私有片段来回答。
+  </div>
+</section>
+
+<!-- ================= 01 ================= -->
+<section id="db">
+  <div class="sec-head"><span class="sec-no">01</span><h2>数据库基础</h2></div>
+  <p class="sec-sub">验收点 3：解释 ER 图、表关联、主外键和索引设计。</p>
+
+  <h3>1.1 关系模型与键</h3>
+  <div class="grid2">
+    <div class="concept" data-search="关系模型 表 行 列 元组 属性">
+      <h4>关系模型</h4>
+      <p class="one">一张二维表就是一个关系；行是元组，列是属性。</p>
+      <p>表与表之间不靠“指针”，靠相同含义的键值建立联系。数据库负责约束这些值。</p>
+      <div class="where">所有业务表：<code>user</code>、<code>course</code>、<code>enrollment</code> 等。</div>
+      <div class="ask">关系和表是不是一回事？——概念上关系是表，物理上还涉及索引、存储。</div>
+    </div>
+
+    <div class="concept" data-search="主键 外键 候选键 复合键 超键">
+      <h4>主键 / 外键 / 候选键</h4>
+      <p class="one">主键唯一标识一行；外键引用另一张表的主键或唯一键。</p>
+      <p>候选键是能唯一标识行的最小属性集，选其中一个作主键；复合键由多列组成。</p>
+      <div class="where"><code>user.user_id</code> 主键；<code>course.teacher_id</code> 外键；
+        <code>enrollment(student_id, course_id)</code> 复合唯一键。</div>
+      <div class="ask">外键可以为空吗？——可以，表示“暂未关联”；但业务上是否允许要单独约束。</div>
+    </div>
+
+    <div class="concept" data-search="一对多 多对多 联系 选课表 关联表">
+      <h4>1:N 与 M:N</h4>
+      <p class="one">多对多必须拆成中间表，中间表可以带自己的属性。</p>
+      <p>教师 1:N 课程；学生 M:N 课程，通过 <code>enrollment</code> 拆成两个 1:N；
+        选课状态、选课时间是“联系上的属性”。</p>
+      <div class="where"><code>enrollment</code> 就是学生与课程的关联表。</div>
+      <div class="ask">为什么不在课程表里存学生列表？——违反 1NF，也无法表达选课状态和时间。</div>
+    </div>
+
+    <div class="concept" data-search="完整性 实体完整性 参照完整性 域完整性 CHECK UNIQUE NOT NULL">
+      <h4>完整性约束</h4>
+      <p class="one">实体完整性管主键，参照完整性管外键，域完整性管取值。</p>
+      <p>数据库层用 <code>PRIMARY KEY</code>、<code>FOREIGN KEY</code>、<code>UNIQUE</code>、
+        <code>CHECK</code>、<code>NOT NULL</code> 把规则写死；应用层再做业务校验。</p>
+      <div class="where"><code>UNIQUE(student_id, course_id)</code> 防重复选课；
+        <code>CHECK</code> 限制角色、状态、学分等。</div>
+      <div class="ask">应用层校验了，还要数据库约束吗？——要；并发和绕过入口时，数据库是最后一道防线。</div>
+    </div>
+  </div>
+
+  <h3>1.2 ER 图（Chen 表示法）</h3>
+  <div class="concept" data-search="ER图 Chen 矩形 菱形 椭圆 主键 下划线 基数">
+    <h4>符号与读法</h4>
+    <p class="one">矩形＝实体，菱形＝联系，椭圆＝属性，下划线＝主键，连线旁写基数。</p>
+    <p>先找实体，再看实体之间是 1:1、1:N 还是 M:N；M:N 落到物理表时一定变成中间表。
+      属性画在实体或联系上：选课状态属于“选课”这个联系，不属于学生或课程。</p>
+    <div class="where">手册第 03 节的图：用户、课程、资料、笔记、问答记录五个实体；
+      任教、选课、包含、关联、提问五个联系。</div>
+    <div class="ask">为什么资料和笔记不画成弱实体？——概念上它们是独立实体；
+      <code>doc_chunk</code> 是检索实现表，不放进概念 ER。</div>
+  </div>
+
+  <div class="eg">
+    <b>按 Chen 图读项目：</b>
+    <ul>
+      <li>刘博 —任教→ 数据库原理：一门课只有一个 <code>teacher_id</code>，一个教师可以教多门课，所以是 1:N。</li>
+      <li>张查理 / 李大伟 —选课→ 数据库原理：一个学生选多门，一门课被多人选，是 M:N；菱形“选课”上挂 <code>status</code>、<code>enrolled_at</code>。</li>
+      <li>“选课状态”不能画到学生或课程上：它描述的是“谁选了什么”这个联系，物理上必须落在 <code>enrollment</code> 表。</li>
+    </ul>
+  </div>
+
+  <h3>1.3 规范化</h3>
+  <table>
+    <tr><th>范式</th><th>一句话</th><th>反例</th></tr>
+    <tr><td>1NF</td><td>每列不可再分</td><td>课程表里存“学生1,学生2”列表</td></tr>
+    <tr><td>2NF</td><td>非主属性不依赖复合主键的一部分</td><td>选课表里存课程名，只依赖 course_id</td></tr>
+    <tr><td>3NF</td><td>非主属性不传递依赖主键</td><td>课程表里存教师姓名，姓名依赖 teacher_id</td></tr>
+    <tr><td>BCNF</td><td>每个决定因素都是候选键</td><td>存在非候选键决定其他属性</td></tr>
+  </table>
+  <div class="callout">
+    <b>项目口径：</b>业务表按 3NF 思路设计，教师姓名只存 <code>teacher_id</code>，通过 JOIN 取；
+    但 <code>doc_chunk</code> 为了检索性能保留了 <code>course_id / owner_id / visibility</code> 冗余，
+    这是有意的反规范化，用重建索引保证一致。严格说它存在
+    <code>source_type + source_id → course_id / owner_id / visibility</code> 的非超码依赖，
+    所以不把 <code>doc_chunk</code> 算进“业务表 BCNF”的范围。
+    表是按 ER 的实体/联系逐张拆的，连接能还原原始信息；每个函数依赖都落在单表内检查，
+    例如 <code>course_id → credits</code> 只在 <code>course</code> 表验证。
+  </div>
+
+  <div class="eg">
+    <b>2NF 反例：</b>把课程名塞进选课表，主键是 <code>(student_id, course_id)</code>。
+    <table>
+      <tr><th>student_id</th><th>course_id</th><th>course_name</th></tr>
+      <tr><td>5</td><td>1</td><td>数据库原理</td></tr>
+      <tr><td>4</td><td>1</td><td>数据库原理</td></tr>
+    </table>
+    <code>course_name</code> 只依赖复合主键中的 <code>course_id</code>，是部分依赖；同样的课程名重复存两次，改一次要改多行。
+    <b>3NF 反例：</b>把教师姓名塞进课程表。
+    <table>
+      <tr><th>course_id</th><th>name</th><th>teacher_id</th><th>teacher_name</th></tr>
+      <tr><td>1</td><td>数据库原理</td><td>1</td><td>刘博</td></tr>
+      <tr><td>2</td><td>操作系统</td><td>1</td><td>刘博</td></tr>
+    </table>
+    <code>teacher_name</code> 依赖 <code>teacher_id</code>，而 <code>teacher_id</code> 依赖 <code>course_id</code>，形成传递依赖。
+    拆成 <code>user(1, 刘博)</code>、<code>course(1, 数据库原理, 1)</code>、<code>enrollment(5, 1)</code> 后，姓名只存一处。
+  </div>
+
+  <h3>1.4 索引</h3>
+  <div class="grid2">
+    <div class="concept" data-search="索引 B+树 聚簇 非聚簇 回表">
+      <h4>索引是什么</h4>
+      <p class="one">用额外空间换查询速度的有序结构，常见是 B+ 树。</p>
+      <p>B+ 树把键排好序，查一条记录不必扫全表；但插入、更新要维护索引，索引越多写越慢、占空间越大。</p>
+      <div class="where"><code>user.username</code> 唯一索引、<code>enrollment</code> 学生/课程索引、
+        <code>material(course_id, status)</code>。</div>
+      <div class="eg">登录时按 <code>WHERE username='202700130103'</code> 查，唯一索引直接定位到
+        <code>user_id=5</code>，不用逐行扫描 31 个账号。</div>
+      <div class="ask">索引越多越好吗？——不是；只给高频过滤、连接、排序的列建。</div>
+    </div>
+
+    <div class="concept" data-search="复合索引 最左前缀 覆盖索引 选择性与回表">
+      <h4>复合索引与最左前缀</h4>
+      <p class="one">复合索引按定义顺序生效，查询条件要从最左列开始用。</p>
+      <p><code>(course_id, owner_id, visibility)</code> 能服务“课程 + 属主 + 可见性”；
+        只查 <code>owner_id</code> 用不上这个索引的最左列，可能需要另建索引。</p>
+      <div class="where"><code>doc_chunk(course_id, owner_id, visibility)</code> 是 RAG 权限过滤的核心索引。</div>
+      <div class="ask">为什么把 visibility 放最后？——前两列先缩小范围，最后再过滤可见性；顺序按查询路径定。</div>
+    </div>
+  </div>
+
+  <div class="eg">
+    <b>用 0.1 的表读“键”：</b>
+    <ul>
+      <li><code>user.user_id</code> 是主键：值 1 只指向刘博，不能重复、不能为空。</li>
+      <li><code>course.teacher_id</code> 是外键：课程 1 的 <code>teacher_id=1</code> 必须能在 <code>user.user_id</code> 中找到；写成 99 会被拒绝。</li>
+      <li><code>enrollment(student_id, course_id)</code> 是复合唯一键：已有 (5, 1)，再插一条 (5, 1) 会冲突；但 (5, 5) 合法。</li>
+      <li><code>user.username</code> 也能唯一标识一行，所以它也是候选键；项目另选 <code>user_id</code> 这个与业务无关的代理键作主键。</li>
+    </ul>
+  </div>
+
+  <div class="check"><input type="checkbox" id="k1" data-key="k1"><label for="k1">能画出教师 1:N 课程、学生 M:N 课程，并说出外键位置</label></div>
+  <div class="check"><input type="checkbox" id="k2" data-key="k2"><label for="k2">能解释为什么选课表要 UNIQUE(student_id, course_id)</label></div>
+  <div class="eg">
+    <b>最左前缀，用实际查询看：</b>
+    <ul>
+      <li><code>WHERE course_id=1 AND owner_id=4 AND visibility='private'</code>：三列依次用上，能直接定位到 chunk 4。</li>
+      <li><code>WHERE course_id=1 AND visibility='course'</code>：能用 <code>course_id</code> 定位；因为中间缺 <code>owner_id</code>，<code>visibility</code> 不能在树里继续缩小范围，只能对定位到的条目再过滤。</li>
+      <li><code>WHERE owner_id=4</code>：没有最左列 <code>course_id</code>，这个复合索引帮不上忙，通常要全表扫描或另建索引。</li>
+    </ul>
+    <p class="note">当前 <code>doc_chunk</code> 只有 229 行，全表扫描也很快；索引是为数据量增长和稳定查询路径准备的，不宣称现在一定更快。</p>
+  </div>
+
+  <div class="check"><input type="checkbox" id="k3" data-key="k3"><label for="k3">能解释 doc_chunk 三元组索引为什么是检索核心</label></div>
+</section>
+
+<!-- ================= 02 ================= -->
+<section id="sql">
+  <div class="sec-head"><span class="sec-no">02</span><h2>SQL 查询</h2></div>
+  <p class="sec-sub">验收点 2：普通查询、多表关联、统计查询。</p>
+
+  <h3>2.1 执行顺序</h3>
+  <div class="pipeline">
+    FROM / JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
+  </div>
+  <p class="note">写 SQL 的顺序和数据库执行顺序不同。理解这一点，才能解释 WHERE 和 HAVING 的区别。</p>
+
+  <div class="grid2">
+    <div class="concept" data-search="JOIN INNER LEFT 多表关联 笛卡尔积">
+      <h4>JOIN 类型</h4>
+      <p class="one">INNER JOIN 只保留匹配行；LEFT JOIN 保留左表全部行。</p>
+      <p>多表关联要写清连接条件，否则会变成笛卡尔积。统计“没人选的课”必须用 LEFT JOIN。</p>
+      <div class="where">学生“在修课程”：<code>enrollment JOIN course JOIN user</code>；
+        教师统计：<code>course LEFT JOIN enrollment</code>。</div>
+      <div class="eg">
+        李大伟（<code>student_id=5</code>）在修课程的实际 JOIN 结果：
+        <table>
+          <tr><th>c.name</th><th>c.credits</th><th>teacher</th></tr>
+          <tr><td>数据库原理</td><td>3.5</td><td>刘博</td></tr>
+          <tr><td>算法设计与分析</td><td>3.0</td><td>王芳</td></tr>
+          <tr><td>软件工程</td><td>3.0</td><td>孙宇</td></tr>
+        </table>
+      </div>
+      <div class="ask">为什么统计用 LEFT JOIN？——没人选的课也要出现在结果里，人数为 0。</div>
+    </div>
+
+    <div class="concept" data-search="WHERE HAVING 聚合 GROUP BY 分组">
+      <h4>WHERE 与 HAVING</h4>
+      <p class="one">WHERE 过滤行，HAVING 过滤分组后的结果。</p>
+      <p>聚合函数（COUNT、SUM、AVG）不能直接放 WHERE；要先 GROUP BY，再用 HAVING 筛组。</p>
+      <div class="where">教师首页每门课：<code>GROUP BY c.course_id</code>，统计
+        <code>COUNT(e.enrollment_id)</code>。</div>
+      <div class="eg">
+        <code>WHERE c.status='active'</code> 先留下有效课程；<code>GROUP BY c.course_id</code> 后，
+        <code>HAVING COUNT(e.enrollment_id) &gt;= 8</code> 只保留已选 ≥ 8 人的组。
+        当前结果是：数据库原理 9 人、人工智能导论 8 人。
+      </div>
+      <div class="ask">COUNT(*) 和 COUNT(列) 有什么区别？——后者忽略 NULL，做 LEFT JOIN 统计时很关键。</div>
+    </div>
+
+    <div class="concept" data-search="NULL 空值 COUNT 三值逻辑">
+      <h4>NULL</h4>
+      <p class="one">NULL 表示未知，不参与普通等值比较；判断要用 IS NULL。</p>
+      <p><code>NULL = NULL</code> 结果是 unknown；<code>COUNT(*)</code> 计入整行，
+        <code>COUNT(e.enrollment_id)</code> 不计 NULL，所以 LEFT JOIN 统计要用后者。</p>
+      <div class="where">课程没人选时，<code>e.enrollment_id</code> 为 NULL，
+        <code>COUNT(e.enrollment_id)</code> 得 0。</div>
+      <div class="eg">
+        假设新开课程 13、还没人选：<code>LEFT JOIN</code> 仍会输出一行课程 13，但右表列全是 NULL。
+        此时 <code>COUNT(*)</code> 是 1，<code>COUNT(e.enrollment_id)</code> 才是 0。
+        当前 12 门课都至少有人选，所以用“假设的课程 13”说明 NULL 行。
+      </div>
+      <div class="ask">为什么不用 COUNT(*)?——LEFT JOIN 没匹配也会产生一行，COUNT(*) 会错误地算 1。</div>
+    </div>
+
+    <div class="concept" data-search="子查询 EXISTS JOIN 半连接">
+      <h4>子查询与 EXISTS</h4>
+      <p class="one">子查询可以返回值或只判断存在；EXISTS 通常用于“是否存在关联记录”。</p>
+      <p>能用 JOIN 表达的，优先 JOIN；子查询过多可能影响优化器选择。项目里用子查询过滤“已选课程”。</p>
+      <div class="where">学生可选课程：<code>course_id NOT IN (SELECT ... FROM enrollment ...)</code>。</div>
+      <div class="eg">
+        李大伟已选 1、5、8。可选课程用 <code>NOT IN</code> 子查询排除这三门，
+        结果保留 2、3、4、6、7、9、10、11、12。他退过的课程 3 会重新出现，
+        因为子查询只查 <code>status='active'</code> 的记录。
+      </div>
+      <div class="ask">NOT IN 遇到 NULL 会怎样？——可能整体不成立；要确保子查询列非空或用 NOT EXISTS。</div>
+    </div>
+  </div>
+
+  <h3>2.2 三条必会 SQL</h3>
+  <pre><button class="copy" data-copy="q1">复制</button><code id="q1"><span class="c">-- ① 普通单表查询</span>
+SELECT course_id, name, capacity, credits
+FROM course
+WHERE status = 'active'
+  AND name LIKE '%编译%';</code></pre>
+  <div class="eg">
+    当前库结果：
+    <table>
+      <tr><th>course_id</th><th>name</th><th>capacity</th><th>credits</th></tr>
+      <tr><td>12</td><td>编译原理</td><td>5</td><td>4.0</td></tr>
+    </table>
+  </div>
+
+  <pre><button class="copy" data-copy="q2">复制</button><code id="q2"><span class="c">-- ② 多表关联：学生 + 选课 + 课程 + 教师</span>
+SELECT c.name, c.credits, t.real_name AS teacher
+FROM enrollment e
+JOIN course c ON e.course_id = c.course_id
+JOIN user t   ON c.teacher_id = t.user_id
+WHERE e.student_id = 5;</code></pre>
+  <div class="eg">
+    当前库结果（李大伟的在修课程）：
+    <table>
+      <tr><th>c.name</th><th>c.credits</th><th>teacher</th></tr>
+      <tr><td>数据库原理</td><td>3.5</td><td>刘博</td></tr>
+      <tr><td>算法设计与分析</td><td>3.0</td><td>王芳</td></tr>
+      <tr><td>软件工程</td><td>3.0</td><td>孙宇</td></tr>
+    </table>
+  </div>
+
+  <pre><button class="copy" data-copy="q3">复制</button><code id="q3"><span class="c">-- ③ 统计：每门课的已选人数与剩余名额</span>
+SELECT c.course_id, c.name, c.capacity,
+       COUNT(e.enrollment_id) AS enrolled,
+       c.capacity - COUNT(e.enrollment_id) AS remaining
+FROM course c
+LEFT JOIN enrollment e
+       ON c.course_id = e.course_id
+GROUP BY c.course_id, c.name, c.capacity;</code></pre>
+  <div class="eg">
+    当前库结果（节选，按 course_id 排序）：
+    <table>
+      <tr><th>course_id</th><th>name</th><th>capacity</th><th>enrolled</th><th>remaining</th></tr>
+      <tr><td>1</td><td>数据库原理</td><td>9</td><td>9</td><td>0</td></tr>
+      <tr><td>10</td><td>人工智能导论</td><td>60</td><td>8</td><td>52</td></tr>
+      <tr><td>12</td><td>编译原理</td><td>5</td><td>5</td><td>0</td></tr>
+      <tr><td>…</td><td>其余课程</td><td>…</td><td>…</td><td>…</td></tr>
+    </table>
+    <p class="note">结果取自当前库快照；测试数据增删后，人数和剩余名额会变化。数据库原理和编译原理都是 0 剩余，可用于满员演示。</p>
+  </div>
+
+  <div class="callout">
+    <b>项目里：</b><code>queries.sql</code> 共 24 条，覆盖普通查询、JOIN、聚合、事务、
+    权限过滤、一致性校验和检索召回。验收时按“单表 → JOIN → 聚合”各挑一条即可。
+  </div>
+</section>
+
+<!-- ================= 03 ================= -->
+<section id="tx">
+  <div class="sec-head"><span class="sec-no">03</span><h2>事务与并发</h2></div>
+  <p class="sec-sub">验收点 5：业务异常处理与事务一致性。</p>
+
+  <h3>3.1 ACID</h3>
+  <div class="grid2">
+    <div class="concept" data-search="原子性 Atomicity 事务 ACID">
+      <h4>原子性 A</h4>
+      <p class="one">事务里的操作要么全做，要么全不做。</p>
+      <p>选课失败必须 <code>ROLLBACK</code>，不能留下“人数加了但记录没加”的中间状态。</p>
+      <div class="where"><code>app.py · enroll</code>：检查容量、插入选课、失败回滚。</div>
+    </div>
+    <div class="concept" data-search="一致性 Consistency 约束 事务">
+      <h4>一致性 C</h4>
+      <p class="one">事务前后，数据都满足约束和业务规则。</p>
+      <p>容量不超卖、不重复选课、外键有效，都是一致性的一部分；数据库约束与应用检查共同保证。</p>
+      <div class="where"><code>UNIQUE(student_id, course_id)</code>、容量检查、状态字段。</div>
+    </div>
+    <div class="concept" data-search="隔离性 Isolation 隔离级别 脏读 幻读">
+      <h4>隔离性 I</h4>
+      <p class="one">并发事务之间互不看到对方的中间状态。</p>
+      <p>隔离级别越高，一致性越强、并发越低；常见有读未提交、读已提交、可重复读、串行化。</p>
+      <p>本项目在 <code>db.py</code> 的每个连接上显式设置 <code>READ COMMITTED</code>（SeekDB 默认值）；
+        选课的容量与学分不变量再由行锁串行化，不把正确性单独寄托在隔离级别上。</p>
+      <div class="where">选课事务；教师端在提交后查询才看到新名单。</div>
+    </div>
+    <div class="concept" data-search="持久性 Durability 提交 落盘">
+      <h4>持久性 D</h4>
+      <p class="one">提交后的数据不会因为故障丢失。</p>
+      <p>由数据库的日志与刷盘机制保证，应用层只需正确 <code>COMMIT</code>。
+        日志、检查点、undo/redo 由 SeekDB 引擎内部负责；应用层只保证正常 <code>close</code> 和
+        <code>SIGTERM</code> 时落盘，软删除不是崩溃恢复。</p>
+      <div class="where">选课、退课、上传资料成功后，重启应用数据仍在。</div>
+    </div>
+  </div>
+
+  <div class="eg">
+    <b>一条成功事务的轨迹（李大伟选“操作系统”，course 2）：</b>
+    <table>
+      <tr><th>步骤</th><th>SQL / 检查</th><th>结果</th></tr>
+      <tr><td>1</td><td><code>BEGIN</code></td><td>事务开始</td></tr>
+      <tr><td>2</td><td>查 <code>course_id=2</code> 的 <code>capacity</code></td><td>25</td></tr>
+      <tr><td>3</td><td>查 (5, 2) 是否已有选课行</td><td>没有</td></tr>
+      <tr><td>4</td><td>查该课当前选课人数</td><td>6</td></tr>
+      <tr><td>5</td><td><code>INSERT enrollment(5, 2)</code></td><td>新增 1 行</td></tr>
+      <tr><td>6</td><td><code>COMMIT</code></td><td>7 / 25</td></tr>
+    </table>
+    <p>失败分支：改选数据库原理（9/9），步骤 4 得到 9，<code>9 &gt;= capacity 9</code>，执行 <code>ROLLBACK</code>；
+      选课表不新增行，不会留下半条记录或前后不一致的状态。</p>
+  </div>
+
+  <div class="callout">
+    <b>事务状态对照：</b><code>BEGIN</code> 后是 active；<code>COMMIT</code> 成功进入 committed；
+    任一检查失败执行 <code>ROLLBACK</code>，进入 aborted。代码没有单独建模 partially committed，
+    <code>COMMIT</code> 之前的写入都还在当前事务里。
+  </div>
+
+  <h3>3.2 并发异常与隔离级别</h3>
+  <table>
+    <tr><th>异常</th><th>表现</th><th>直觉例子</th></tr>
+    <tr><td>脏读</td><td>读到别人未提交的数据</td><td>看到别人还没确认的选课</td></tr>
+    <tr><td>不可重复读</td><td>同一事务两次读同一行，结果不同</td><td>统计人数时别人退课，前后不一致</td></tr>
+    <tr><td>幻读</td><td>同一条件两次查询，行数变了</td><td>两次查名单，多出一个学生</td></tr>
+  </table>
+  <table>
+    <tr><th>隔离级别</th><th>脏读</th><th>不可重复读</th><th>幻读</th></tr>
+    <tr><td>READ UNCOMMITTED</td><td>可能</td><td>可能</td><td>可能</td></tr>
+    <tr><td>READ COMMITTED</td><td>避免</td><td>可能</td><td>可能</td></tr>
+    <tr><td>REPEATABLE READ</td><td>避免</td><td>避免</td><td>标准下可能（实现可能加锁）</td></tr>
+    <tr><td>SERIALIZABLE</td><td>避免</td><td>避免</td><td>避免</td></tr>
+  </table>
+  <p class="note">这是标准 SQL 的典型对照，具体行为以数据库实现和配置为准；隔离级别越高越安全，但并发性能越低。</p>
+
+  <div class="callout">
+    <b>项目口径：</b>SeekDB 默认隔离级别是 <code>READ COMMITTED</code>，<code>db.py</code> 在每个连接上显式设置它；
+    选课的“容量不超卖、学分不超 20”由 <code>SELECT ... FOR UPDATE</code> 行锁保护，
+    不把正确性单独寄托在隔离级别上。
+  </div>
+
+  <div class="eg">
+    <b>用两个会话理解三种异常（不是当前演示的并发模型）：</b>
+    <ul>
+      <li><b>脏读：</b>T2 在课程 2 插入一条选课但未 <code>COMMIT</code>，T1 在 READ UNCOMMITTED 下读到了它；T2 回滚后，这条记录从未正式存在。</li>
+      <li><b>不可重复读：</b>T1 第一次统计课程 2 得 6 人；T2 插入并 <code>COMMIT</code>；T1 再查，READ COMMITTED 得 7，REPEATABLE READ 仍得 6。</li>
+      <li><b>幻读：</b>T1 两次执行 <code>WHERE course_id=2</code> 的名单查询，第二次多出一行新选课记录。</li>
+    </ul>
+    <p class="note">项目连接是 <code>autocommit=True</code>，单条查询各自成事务；选课用显式 <code>BEGIN/COMMIT</code>。上面两会话用于理解隔离级别，不是当前演示的并发模型。</p>
+  </div>
+
+  <h3>3.3 选课事务怎么讲</h3>
+  <pre><button class="copy" data-copy="tx-code">复制</button><code id="tx-code">BEGIN;
+  <span class="c">-- 行锁顺序固定：学生行 → 课程行，避免死锁</span>
+  SELECT user_id FROM user WHERE user_id = ? FOR UPDATE;
+  SELECT capacity, credits, semester FROM course
+   WHERE course_id = ? AND status = 'active' FOR UPDATE;
+  SELECT enrollment_id FROM enrollment
+   WHERE student_id = ? AND course_id = ?;
+  SELECT COUNT(*) FROM enrollment
+   WHERE course_id = ?;
+  INSERT INTO enrollment (student_id, course_id) VALUES (?, ?);
+COMMIT;   <span class="c">-- 任一步失败：ROLLBACK</span></code></pre>
+
+  <div class="callout red">
+    <b>如果追问“两个人同时抢最后一个名额”：</b>项目已经用行锁处理：
+    事务一开始先 <code>SELECT ... FOR UPDATE</code> 锁学生行，再锁课程行（顺序固定，避免死锁）。
+    后到的请求会在课程行锁上等待，前一个提交后它读到“已满”并回滚，所以单进程内不会超卖。
+  </div>
+  <div class="eg">
+    <b>把“最后名额”算清楚：</b>课程 2 容量 25，当前 24 人。两个不同学生同时选课：
+    T1 先拿到课程行锁，读到 <code>current=24</code>，插入第 25 条并提交；
+    T2 在锁上等待，拿到锁后读到 <code>current=25</code>，容量检查失败并回滚。
+    如果没有行锁，T1、T2 都可能读到 24，最终变成 26/25；
+    <code>UNIQUE(student_id, course_id)</code> 只能阻止同一个学生重复选，防不住不同学生一起超卖。
+    <p>学分上限同理：同一个学生并发选两门不同的课，会先在学生行锁上排队，
+      后一个事务能读到前一个已占用的学分，不会绕过 20 学分上限。</p>
+  </div>
+  <div class="callout green">
+    <b>一句话版本：</b>“检查容量和插入在同一个事务里，失败回滚，所以不会留下半条记录；
+    学生行锁 + 课程行锁让并发请求排队，唯一约束再兜底重复选课。”
+  </div>
+</section>
+
+<!-- ================= 04 ================= -->
+<section id="auth">
+  <div class="sec-head"><span class="sec-no">04</span><h2>权限与安全</h2></div>
+  <p class="sec-sub">验收点 4：切换角色，验证操作权限与私有数据隔离。</p>
+
+  <div class="grid2">
+    <div class="concept" data-search="认证 授权 Authentication Authorization 登录">
+      <h4>认证 vs 授权</h4>
+      <p class="one">认证回答“你是谁”，授权回答“你能做什么”。</p>
+      <p>登录成功只代表身份可信；每个接口还要检查角色和资源归属，不能登录后一路放行。</p>
+      <div class="where"><code>login</code> 做认证；<code>role_required</code> 和归属校验做授权。</div>
+      <div class="eg">李大伟用 <code>202700130103</code> 登录成功，只证明“他是李大伟”；他再打开教师名单接口，
+        服务端发现 <code>role='student'</code>，返回 403。</div>
+      <div class="ask">登录了为什么还会 403？——身份有效，但没有这个操作的权限。</div>
+    </div>
+
+    <div class="concept" data-search="RBAC 角色 教师 学生">
+      <h4>RBAC</h4>
+      <p class="one">按角色分配权限，而不是给每个用户单独写规则。</p>
+      <p>系统只有教师、学生两类角色；教师管自己的课，学生管自己的选课和笔记。</p>
+      <div class="where"><code>user.role</code>；教师/学生双入口只是界面，角色以数据库为准。</div>
+      <div class="eg">刘博（teacher 1）能管理课程 1、2 的资料；他去访问陈娟的课程 12 资料时，
+        <code>is_my_course</code> 为假，被拒绝。</div>
+      <div class="ask">为什么教师从学生入口登录还是教师？——入口不改角色，认证后按 role 分流。</div>
+    </div>
+
+    <div class="concept" data-search="服务端 校验 前端隐藏 绕过 IDOR 越权">
+      <h4>服务端校验</h4>
+      <p class="one">前端隐藏按钮只是体验，服务端必须再校验一次。</p>
+      <p>攻击者可以改 URL、改表单、直接发请求；所以资源归属要在 SQL 或路由里判断。</p>
+      <div class="where">教师删除资料前校验 <code>is_my_course</code>；
+        学生私有资料的编辑/删除校验 <code>uploader_id</code>，笔记校验 <code>student_id</code>。</div>
+      <div class="eg">不点页面按钮，直接发 <code>POST /enroll/1</code>：服务端仍会查会话角色、是否已选、容量。
+        王爱丽（3）退过数据库原理，查重不拦，但容量检查是 9/9，返回“该课已满”，不会因为按钮被隐藏就放行。</div>
+      <div class="ask">怎么证明不是前端隐藏？——直接访问接口，返回 403/404。</div>
+    </div>
+
+    <div class="concept" data-search="403 404 401 状态码 隐私">
+      <h4>401 / 403 / 404</h4>
+      <p class="one">401 未认证，403 已认证但禁止，404 资源不存在或不想暴露存在。</p>
+      <p>私有资源常用 404 代替 403，避免泄露“这条数据存在”。项目里引用原文越权返回 404。</p>
+      <div class="where">教师名单接口对学生返回 403；他人私有 chunk 返回 404。</div>
+      <div class="eg">
+        未登录访问受保护页面：项目页面返回 302 跳登录页（语义上属于“未认证”，API 场景常返回 401）；
+        学生访问教师名单：403；
+        李大伟请求张查理的私有 chunk 4 原文：<code>get_chunk_context</code> 权限校验失败，返回 404，不暴露“这条笔记存在”。
+      </div>
+      <div class="ask">为什么不用 403？——403 会告诉对方“有这条数据”，404 更少泄露信息。</div>
+    </div>
+
+    <div class="concept" data-search="密码 哈希 salt werkzeug session cookie 会话">
+      <h4>密码与会话</h4>
+      <p class="one">密码只存加盐哈希；会话用签名 Cookie 保存登录状态。</p>
+      <p>数据库里不存明文；登录时用哈希校验。会话里存 <code>user_id</code> 和角色，
+        退出登录清空会话。</p>
+      <div class="where"><code>generate_password_hash</code> / <code>check_password_hash</code>；
+        Flask <code>session</code>。</div>
+      <div class="eg">数据库里看到的是 <code>scrypt:32768:8:1$...</code> 这样的哈希；
+        登录时用同一套参数和 salt 重新计算再比较，明文密码不落库，拿到哈希也不能直接反推出密码。</div>
+      <div class="ask">为什么不能存明文？——拖库后直接泄露；哈希不可逆，加盐防彩虹表。</div>
+    </div>
+
+    <div class="concept" data-search="SQL注入 参数化 转义">
+      <h4>SQL 注入</h4>
+      <p class="one">不要把用户输入直接拼进 SQL；优先使用参数化查询。</p>
+      <p>项目查询层有统一的转义封装，避免引号闭合；更规范的做法是使用数据库驱动的参数绑定。</p>
+      <div class="where"><code>_fmt</code> 统一处理字符串转义；后续可改为参数化。</div>
+      <div class="eg">输入 <code>202700130103' OR '1'='1</code>：如果直接拼进
+        <code>WHERE username='...'</code>，条件会变成恒真；项目先转义引号，再把它当普通字符串查询，
+        找不到这个用户名。更彻底的做法是参数绑定。</div>
+      <div class="ask">LIKE 里的 % 也要处理吗？——要，通配符和转义符都要考虑。</div>
+    </div>
+  </div>
+
+  <h3>4.1 检索权限：为什么必须在 SQL 里</h3>
+  <div class="pipeline">
+    提问 → 权限条件先缩小候选集（已选课程公开资料 ∪ 本人私有资料 ∪ 本人笔记）
+    → 再算相似度 / BM25 → Top-K → 生成回答
+  </div>
+  <p>如果先检索再在应用层过滤，模型可能已经看到越权内容；如果只靠 prompt 约束，无法审计也无法稳定复现。
+    放在 SQL 的 <code>WHERE</code> 里，才能做到“候选阶段就隔离”。</p>
+  <div class="where">关键函数：<code>rag_index.py · _perm_where()</code>；引用页再用同一规则校验。</div>
+
+  <div class="eg">
+    <b>用 0.1 的数据走一遍：</b>李大伟（5）的 <code>active</code> 选课是 1、5、8，所以候选条件是
+    <code>(course_id IN (1,5,8) AND visibility='course') OR (owner_id=5 AND visibility='private')</code>。
+    张查理的 chunk 4 虽然也属于课程 1、内容和“关系代数”高度相关，但 <code>visibility='private'</code> 且
+    <code>owner_id=4</code>，两个条件都不满足，因此在相似度打分之前就被 SQL 排除了。
+  </div>
+</section>
+
+<!-- ================= 05 ================= -->
+<section id="rag">
+  <div class="sec-head"><span class="sec-no">05</span><h2>智能检索 / RAG</h2></div>
+  <p class="sec-sub">验收点 6：SeekDB 智能检索与业务数据的关联。</p>
+
+  <h3>5.1 RAG 是什么</h3>
+  <div class="concept" data-search="RAG 检索增强生成 微调 fine-tune 幻觉">
+    <h4>检索增强生成</h4>
+    <p class="one">先从知识库检索相关片段，再把片段交给大模型生成回答，并给出引用。</p>
+    <p>相比微调：不需要训练模型、知识更新只需重建索引、回答可追溯到原文；
+      缺点是效果依赖检索质量，检索不到就会答不好。</p>
+    <div class="where">资料/笔记 → <code>doc_chunk</code> → 检索 → 回答 + <code>qa_citation</code>。</div>
+    <div class="eg">李大伟问“超键和候选键的区别”：系统在他的权限内检索到 material 2 的 chunk 24，
+      把片段作为证据生成回答并写入 <code>qa_log</code>；<code>qa_citation</code> 记录
+      <code>source_type='material', source_id=2, chunk_index=2</code>。</div>
+    <div class="ask">为什么不直接微调？——成本高、更新慢、难以给出引用；课程重点是数据库应用。</div>
+  </div>
+
+  <h3>5.2 向量与关键词</h3>
+  <div class="grid2">
+    <div class="concept" data-search="Embedding 向量 语义 相似度 余弦 L2">
+      <h4>Embedding</h4>
+      <p class="one">把文本变成一串数字向量，语义相近的文本向量距离更近。</p>
+      <p>项目用多语言句向量模型，把中文资料和问题映射到同一空间；按 L2 距离排序，距离越小越相似。</p>
+      <div class="where"><code>zh_embedder.py</code>；<code>doc_chunk.embedding</code>；
+        <code>ORDER BY L2_DISTANCE(...)</code>。</div>
+      <div class="eg">二维示意：<code>a=(1,0)</code>、<code>b=(0.9,0.1)</code>、<code>c=(0,1)</code>。
+        L2(a,b)=0.141，L2(a,c)=1.414，所以 b 更接近 a。实际项目是 384 维，判断方式相同：距离越小越相似。</div>
+      <div class="ask">向量维度是多少？——由模型决定；换模型必须重建全部索引。</div>
+    </div>
+
+    <div class="concept" data-search="BM25 倒排 关键词 TF IDF 长度归一化">
+      <h4>BM25 / 倒排索引</h4>
+      <p class="one">按词项命中、词频和稀有度打分，适合术语、专有名词查询。</p>
+      <p>倒排表记录“词 → 出现在哪些片段”，查询时只取相关片段；BM25 还考虑词频饱和和文档长度。</p>
+      <div class="where"><code>chunk_term(chunk_id, term, tf)</code>；关键词分支。</div>
+      <div class="eg">
+        <b>查询“超键”的真实倒排数据：</b>语料 N=229，平均长度约 229 字节，df(超键)=2。
+        <table>
+          <tr><th>chunk</th><th>tf</th><th>长度 dl</th><th>BM25 得分</th></tr>
+          <tr><td>24</td><td>3</td><td>278 字节</td><td>7.15</td></tr>
+          <tr><td>23</td><td>1</td><td>242 字节</td><td>4.41</td></tr>
+        </table>
+        <code>idf = ln(1+(229-2+0.5)/(2+0.5)) ≈ 4.52</code>；
+        <code>score = idf × tf×2.5 / (tf + 1.5×(0.25 + 0.75×dl/229))</code>，
+        K1=1.5、B=0.75。chunk 24 词频更高，排在 chunk 23 前。
+      </div>
+      <div class="ask">BM25 和向量检索区别？——前者精确匹配词，后者匹配语义；改写题向量更稳，术语题 BM25 更准。</div>
+    </div>
+
+    <div class="concept" data-search="混合检索 Hybrid 门控 阈值 0.25">
+      <h4>混合检索与门控</h4>
+      <p class="one">不是简单加权，而是用关键词置信度决定走哪条分支。</p>
+      <p>关键词置信度 ≥ 0.25 时走 BM25，否则走向量；避免术语题被语义相似但无关的片段带偏。</p>
+      <div class="where"><code>rag_index.py · retrieve_with_meta</code>；阈值 0.25。</div>
+      <div class="eg">
+        查询“超键”只产生一个词项。Top1 得分 7.15，该词理论最高分
+        <code>idf×2.5 ≈ 11.30</code>，置信度 = 7.15 / 11.30 ≈ 0.63，高于 0.25，所以走 BM25。
+        如果查询词在语料中覆盖不足，置信度会低于 0.25，系统就改走向量。
+      </div>
+      <div class="ask">0.25 怎么定？——40 题评测集上对比出来的，可用配置覆盖，不是拍脑袋。</div>
+    </div>
+
+    <div class="concept" data-search="Chunk 分块 切分 重叠 来源锚点">
+      <h4>Chunk</h4>
+      <p class="one">把长文档切成较小片段，便于检索和塞进模型上下文。</p>
+      <p>每个 chunk 保留来源类型、来源 id、片段序号，引用才能回到原文；切太大检索不准，太小丢上下文。</p>
+      <div class="where"><code>doc_chunk(source_type, source_id, chunk_index)</code>；
+        <code>qa_citation</code> 记录引用。</div>
+      <div class="eg">material 2《第2章-关系模型》被切成 chunk 22–37 共 16 块；
+        chunk 24 长 278 字节（约 90 多个汉字），内容是“超键 / 候选键 / 主键”的定义。
+        每块保留 <code>source_type='material', source_id=2, chunk_index=2</code>，才能从回答回到原文。</div>
+      <div class="ask">资料更新怎么办？——重建对应资料的 chunk，旧 chunk 删除或失效。</div>
+    </div>
+
+    <div class="concept" data-search="TopK 检索 召回 重排">
+      <h4>Top-K</h4>
+      <p class="one">只取最相关的 K 个片段，K 太大多噪声，太小可能漏答案。</p>
+      <p>项目问答取 <code>ASK_TOP_K=4</code> 条证据；离线评测用 Recall@5 统计前 5 条是否覆盖相关片段。</p>
+      <div class="where">问答 <code>top_k=4</code>；评测 Recall@5。</div>
+      <div class="eg">问“超键”时，BM25 结果里第 1 条是 chunk 24；K 再大只会把更多弱相关片段塞进上下文，增加噪声。</div>
+      <div class="ask">为什么不是 10？——上下文有限、噪声增加；用评测选择。</div>
+    </div>
+
+    <div class="concept" data-search="引用 citation 溯源 幻觉 无答案">
+      <h4>引用与幻觉</h4>
+      <p class="one">回答必须能指回原文片段；检索不到时明确说不知道。</p>
+      <p>引用记录 qa_id、来源、片段号；前端展示原文并高亮。没有足够证据时不应编造。</p>
+      <div class="where"><code>qa_citation</code>；<code>/evidence/&lt;chunk_id&gt;</code> 引用原文页。</div>
+      <div class="eg">chunk 24 被引用时，<code>qa_citation</code> 存
+        <code>(qa_id, 'material', 2, 2)</code>；即使以后重建索引、<code>chunk_id</code> 变了，
+        这个稳定锚点仍能定位到 material 2 的第 2 块。</div>
+      <div class="ask">怎么减少幻觉？——权限内检索、Top-K 证据、无答案提示、引用可追溯。</div>
+    </div>
+  </div>
+
+  <h3>5.3 评测指标</h3>
+  <table>
+    <tr><th>指标</th><th>一句话</th><th>项目结果</th></tr>
+    <tr><td>Hit@1</td><td>第一条结果是否命中相关片段</td><td>0.875</td></tr>
+    <tr><td>Recall@5</td><td>相关片段有多少比例进入前 5</td><td>0.975</td></tr>
+    <tr><td>MRR@5</td><td>第一条相关结果排名的倒数均值</td><td>0.915</td></tr>
+  </table>
+  <p class="note">评测集 40 题，分术语题、改写题、英文题；术语题 Hit@1 0.967，改写题 0.600，
+    英文用多语言模型后明显提升。指标用于证明检索可评估，不声称 100% 准确。</p>
+
+  <div class="eg">
+    <b>三个查询的玩具例子（不是项目结果，只演示怎么算）：</b>
+    <table>
+      <tr><th>查询</th><th>相关结果排名</th><th>Hit@1</th><th>Recall@5</th><th>RR</th></tr>
+      <tr><td>Q1</td><td>第 1 位</td><td>1</td><td>1/1 = 1</td><td>1</td></tr>
+      <tr><td>Q2</td><td>第 3 位</td><td>0</td><td>1/1 = 1</td><td>1/3</td></tr>
+      <tr><td>Q3</td><td>第 2、5 位（共 2 个相关）</td><td>0</td><td>2/2 = 1</td><td>1/2</td></tr>
+    </table>
+    平均：Hit@1 = 1/3 ≈ 0.333；Recall@5 = 1.0；MRR@5 = (1 + 1/3 + 1/2) / 3 ≈ 0.611。
+    <p class="note">MRR 只看“第一条相关结果”的排名；排名越靠后，倒数越小，对首条命中更敏感。</p>
+  </div>
+
+  <div class="pipeline">
+    资料 / 笔记 → 切分 <b>doc_chunk</b> + 向量 + <b>chunk_term</b> 倒排
+    → 提问 → <b>权限过滤</b> → 门控（BM25 ≥ 0.25 / 向量）
+    → Top-5 → 生成回答 → <b>qa_citation</b> 引用
+  </div>
+</section>
+
+<!-- ================= 06 ================= -->
+<section id="map">
+  <div class="sec-head"><span class="sec-no">06</span><h2>项目地图：概念落在哪</h2></div>
+  <p class="sec-sub">被问“这个功能在哪实现”时，能直接报出模块和函数。</p>
+
+  <h3>6.1 架构</h3>
+  <div class="pipeline">
+    浏览器（Jinja + Bootstrap，本地资源）
+    → Flask 路由 / 权限装饰器
+    → 业务 SQL（db.py 连接 SeekDB）
+    → 资料 / 笔记切块 → doc_chunk / chunk_term
+    → 检索（权限 + 门控混合）→ LLM 生成 → 引用
+  </div>
+
+  <h3>6.2 九张表</h3>
+  <table>
+    <tr><th>表</th><th>作用</th><th>关键约束</th></tr>
+    <tr><td><code>user</code></td><td>教师 / 学生账号</td><td>PK user_id；UNIQUE username</td></tr>
+    <tr><td><code>course</code></td><td>课程与容量</td><td>FK teacher_id；status</td></tr>
+    <tr><td><code>enrollment</code></td><td>选课联系</td><td>UNIQUE(student_id, course_id)</td></tr>
+    <tr><td><code>material</code></td><td>课程资料</td><td>FK course_id / uploader_id</td></tr>
+    <tr><td><code>note</code></td><td>学生私有笔记</td><td>FK student_id / course_id</td></tr>
+    <tr><td><code>doc_chunk</code></td><td>检索片段与向量</td><td>course_id / owner_id / visibility</td></tr>
+    <tr><td><code>chunk_term</code></td><td>关键词倒排</td><td>PK(chunk_id, term)</td></tr>
+    <tr><td><code>qa_log</code></td><td>问答记录</td><td>FK asker_id</td></tr>
+    <tr><td><code>qa_citation</code></td><td>回答引用锚点</td><td>qa_id + 来源</td></tr>
+  </table>
+
+  <h3>6.3 关键文件</h3>
+  <table>
+    <tr><th>文件</th><th>看什么</th></tr>
+    <tr><td><code>project2/app.py</code></td><td>登录、选课事务、资料/笔记权限、问答、引用原文、名单接口</td></tr>
+    <tr><td><code>project2/rag_index.py</code></td><td><code>_perm_where</code>、混合检索、引用上下文、增量重建</td></tr>
+    <tr><td><code>project2/db.py</code></td><td>SeekDB 连接；行锁由选课/退课事务持有</td></tr>
+    <tr><td><code>project2/verify_row_lock.py</code></td><td>行锁并发验证：最后名额、学分上限、不同行并行、同一行阻塞</td></tr>
+    <tr><td><code>project2/schema.sql</code></td><td>建表、外键、CHECK、UNIQUE、索引</td></tr>
+    <tr><td><code>project2/queries.sql</code></td><td>24 条验收查询</td></tr>
+    <tr><td><code>project2/analytics.py</code></td><td>学情聚合：高频问题、无答案、引用覆盖</td></tr>
+    <tr><td><code>project2/seed.sql</code></td><td>12 课 / 20 资料 / 6 教师 / 25 学生</td></tr>
+  </table>
+
+  <div class="callout gold">
+    <b>七个验收点对应：</b>业务流 → <code>enroll</code> + 名单接口；SQL → <code>queries.sql</code>；
+    ER/索引 → <code>schema.sql</code>；权限 → <code>role_required</code> + <code>_perm_where</code>；
+    异常/事务 → <code>enroll</code>；智能检索 → <code>rag_index.py</code>；代码讲解 → 以上模块。
+  </div>
+</section>
+
+<!-- ================= 07 ================= -->
+<section id="qa">
+  <div class="sec-head"><span class="sec-no">07</span><h2>验收问答速查</h2></div>
+  <p class="sec-sub">点开看答案；先自己答一遍，再对照。</p>
+
+  <details class="qa" data-search="主键 外键 区别"><summary>主键和外键的区别？</summary>
+    <div class="ans">主键唯一标识本表一行，不能重复、不能为空；外键是本表引用另一张表主键/唯一键的列，用来保证参照完整性，可以为空（若业务允许）。</div></details>
+
+  <details class="qa" data-search="选课表 中间表 多对多"><summary>为什么要有 enrollment 选课表？</summary>
+    <div class="ans">学生和课程是多对多，关系模型不能直接存多值；拆成两个一对多，并可以在联系上保存选课状态、选课时间，还能加唯一约束防重复。</div></details>
+
+  <details class="qa" data-search="COUNT 星号 LEFT JOIN 0"><summary>统计人数为什么用 COUNT(e.enrollment_id) 而不是 COUNT(*)?</summary>
+    <div class="ans">LEFT JOIN 下没人选的课也会产生一行，但右表列为 NULL；COUNT(*) 会算 1，COUNT(右表主键) 忽略 NULL，结果才是 0。例如某门新课还没人选，右表 <code>e.enrollment_id</code> 为 NULL，两种写法分别得到 1 和 0。</div></details>
+
+  <details class="qa" data-search="WHERE HAVING 区别"><summary>WHERE 和 HAVING 的区别？</summary>
+    <div class="ans">WHERE 在分组前过滤行，不能用聚合函数；HAVING 在 GROUP BY 后过滤分组，可以用 COUNT/SUM 等。</div></details>
+
+  <details class="qa" data-search="索引 越多越好 代价"><summary>索引越多越好吗？</summary>
+    <div class="ans">不是。索引加速读，但占空间、拖慢写入，还可能选错索引。只给高频过滤、连接、排序的列建，复合索引按查询路径设计。</div></details>
+
+  <details class="qa" data-search="复合索引 最左前缀"><summary>什么是复合索引的最左前缀？</summary>
+    <div class="ans">复合索引按定义顺序生效；查询条件要从最左列开始连续使用。比如 (course_id, owner_id, visibility)，只查 owner_id 通常用不上。</div></details>
+
+  <details class="qa" data-search="事务 ACID"><summary>事务的 ACID 是什么？</summary>
+    <div class="ans">原子性（全做或全不做）、一致性（前后满足约束）、隔离性（并发互不干扰中间状态）、持久性（提交后不丢）。</div></details>
+
+  <details class="qa" data-search="脏读 不可重复读 幻读"><summary>脏读、不可重复读、幻读的区别？</summary>
+    <div class="ans">脏读读到未提交数据；不可重复读同一行两次结果不同；幻读同一条件两次查询行数变化。隔离级别越高，这些异常越少。</div></details>
+
+  <details class="qa" data-search="并发 最后名额 超卖 行锁"><summary>两个人同时抢最后一个名额怎么办？</summary>
+    <div class="ans">项目用数据库行锁：选课事务先 SELECT ... FOR UPDATE 锁学生行，再锁课程行，顺序固定避免死锁。两个学生抢最后一个名额时，后到者等待，前者提交后它读到已满并回滚；同一学生并发选两门课也会在学生行锁上排队，不会绕过 20 学分。验证脚本 verify_row_lock.py 用两个并发请求实测过：恰好 1 成功、1 失败。</div></details>
+
+  <details class="qa" data-search="403 404 401 区别"><summary>401、403、404 怎么区分？</summary>
+    <div class="ans">401 未认证（要先登录）；403 已认证但无权限；404 资源不存在或不想暴露存在。私有资源常用 404 避免泄露。例如李大伟请求张查理的私有 chunk 4，项目返回 404 而不是 403。</div></details>
+
+  <details class="qa" data-search="前端隐藏 服务端 校验 越权"><summary>前端隐藏按钮能防越权吗？</summary>
+    <div class="ans">不能。攻击者可以直接发请求；必须在服务端校验角色和资源归属，前端隐藏只是体验。</div></details>
+
+  <details class="qa" data-search="RAG 微调 区别"><summary>RAG 和微调的区别？</summary>
+    <div class="ans">RAG 检索外部知识再生成，知识更新只需重建索引，可给引用；微调改变模型参数，成本高、更新慢。课程项目选 RAG。</div></details>
+
+  <details class="qa" data-search="Embedding 向量 语义"><summary>Embedding 是什么？</summary>
+    <div class="ans">把文本映射成向量，语义相近的文本距离更近；用于语义检索。换模型后向量空间变了，必须重建索引。</div></details>
+
+  <details class="qa" data-search="BM25 向量 区别 混合"><summary>BM25 和向量检索有什么区别？</summary>
+    <div class="ans">BM25 看词项精确匹配、词频和稀有度，术语题强；向量看语义相似，改写题强。项目用门控混合取两者优点。例如查“超键”，chunk 24 的词频 3 高于 chunk 23 的 1，BM25 把 24 排在前面。</div></details>
+
+  <details class="qa" data-search="0.25 阈值 门控"><summary>为什么阈值是 0.25？</summary>
+    <div class="ans">在 40 题评测集上对比得到的关键词置信度门限；高于它走 BM25，否则走向量。可以用配置覆盖，不是写死玄学。例如查询“超键”的置信度约为 0.63，高于 0.25，就走 BM25。</div></details>
+
+  <details class="qa" data-search="权限 检索 SQL 为什么"><summary>为什么权限过滤要放在检索 SQL 里？</summary>
+    <div class="ans">候选阶段就隔离，模型拿不到越权内容；可审计、可测试 403/404；只靠 prompt 无法保证模型不看到数据。</div></details>
+
+  <details class="qa" data-search="引用 溯源 幻觉"><summary>怎么保证回答有依据？</summary>
+    <div class="ans">Top-K 检索片段作为上下文，qa_citation 记录来源和片段号，前端可回原文高亮；检索不到时明确无答案，不编造。</div></details>
+
+  <details class="qa" data-search="Hit Recall MRR 指标"><summary>Hit@1、Recall@5、MRR 分别是什么？</summary>
+    <div class="ans">Hit@1：第一条是否命中；Recall@5：相关片段进入前 5 的比例；MRR：第一条相关结果排名倒数的均值。项目分别为 0.875、0.975、0.915。例如某条查询第 3 位才命中，它的 RR 就是 1/3；把所有查询的 RR 求平均得到 MRR。</div></details>
+
+  <details class="qa" data-search="删除 资料 索引 维护"><summary>删除资料后索引怎么维护？</summary>
+    <div class="ans">资料软删除或物理删除时清理对应 doc_chunk，检索 SQL 再校验来源存活；笔记删除同理，保证不会引用已删内容。</div></details>
+
+  <details class="qa" data-search="聊天机器人 业务 区别"><summary>这个系统是不是只是个聊天机器人？</summary>
+    <div class="ans">不是。选课、资料、笔记、权限都是真实业务表；RAG 的 chunk 直接来自 material/note，问答记录和引用也落库。</div></details>
+
+  <details class="qa" data-search="双入口 登录 一套认证"><summary>为什么做两个登录入口？</summary>
+    <div class="ans">入口只改变文案和演示账号，底层仍是一张 user 表、一套认证；角色以数据库为准，教师走学生入口也不会变成学生。</div></details>
+
+  <details class="qa" data-search="密码 哈希 明文"><summary>密码怎么存的？</summary>
+    <div class="ans">只存加盐哈希，登录时校验哈希，不存明文；会话用签名 Cookie，退出时清空。</div></details>
+
+  <details class="qa" data-search="最大困难 改进 不足"><summary>项目最大的困难 / 不足是什么？</summary>
+    <div class="ans">困难是权限与检索质量同时保证；不足是资料修改目前只改元数据、嵌入式单写者不能多进程部署、前端还有页面未统一。并发抢名额已经用行锁解决，不再是缺口。能说不足并给出改进方向，比硬说完美更好。</div></details>
+
+  <details class="qa" data-search="数据量大 优化 索引 分页"><summary>数据量大了怎么办？</summary>
+    <div class="ans">SQL 侧加合适索引、分页、避免 SELECT *；检索侧用向量索引、限制 Top-K、缓存高频问题；业务侧归档历史问答。</div></details>
+</section>
+
+<!-- ================= 08 ================= -->
+<section id="quiz">
+  <div class="sec-head"><span class="sec-no">08</span><h2>自测：10 个问题</h2></div>
+  <p class="sec-sub">先关掉答案，用自己的话讲一遍；讲不顺的回到对应章节。</p>
+
+  <div class="grid2">
+    <details class="qa"><summary>1. 主键和外键各保证什么？</summary><div class="ans">主键保证行唯一可标识；外键保证引用有效，维护表间参照完整性。</div></details>
+    <details class="qa"><summary>2. 学生和课程的多对多怎么落表？</summary><div class="ans">用 enrollment 中间表拆成两个一对多，并加 UNIQUE(student_id, course_id) 防重复。</div></details>
+    <details class="qa"><summary>3. LEFT JOIN 统计为什么用 COUNT(右表主键)？</summary><div class="ans">没人选时右表列为 NULL，COUNT(*) 会算 1，COUNT(右表主键) 才是 0。</div></details>
+    <details class="qa"><summary>4. 事务的原子性在选课里怎么体现？</summary><div class="ans">容量检查、重复检查、插入在同一事务；失败 ROLLBACK，不留半条记录。</div></details>
+    <details class="qa"><summary>5. 403 和 404 分别什么时候用？</summary><div class="ans">403 已认证但无权限；404 资源不存在或不想暴露存在。私有引用越权用 404。</div></details>
+    <details class="qa"><summary>6. 为什么权限过滤要在检索前？</summary><div class="ans">候选阶段隔离，模型看不到越权内容；可审计、可测试，不依赖 prompt。例子：李大伟和张查理都选了数据库原理，但张查理的私有笔记 chunk 4 在 SQL 阶段就被排除，李大伟的问答应命中公共资料 chunk 24。</div></details>
+    <details class="qa"><summary>7. BM25 和向量各适合什么？</summary><div class="ans">BM25 适合术语精确匹配；向量适合语义改写。门控混合按置信度选分支。例如“超键”这种术语，BM25 用词频就能把 chunk 24 排在 chunk 23 前。</div></details>
+    <details class="qa"><summary>8. Hit@1 和 Recall@5 的区别？</summary><div class="ans">Hit@1 看第一条是否命中；Recall@5 看相关片段有多少进入前 5。</div></details>
+    <details class="qa"><summary>9. 删除资料后，检索为什么不会引用它？</summary><div class="ans">删除时清理对应 chunk，检索 SQL 再校验来源存活，双保险。</div></details>
+    <details class="qa"><summary>10. 这个项目的数据库重点体现在哪？</summary><div class="ans">9 张表、主外键/约束、事务、索引、权限 SQL；RAG 是在业务数据上的扩展。</div></details>
+  </div>
+
+  <div class="check"><input type="checkbox" id="z1" data-key="z1"><label for="z1">10 题都能不看答案讲出要点</label></div>
+  <div class="progress"><span>掌握进度</span><div class="bar"><i id="zbar"></i></div><span id="ztext">0 / 4</span></div>
+</section>
+
+<!-- ================= 09 ================= -->
+<section id="cheat">
+  <div class="sec-head"><span class="sec-no">09</span><h2>考前一张纸</h2></div>
+  <p class="sec-sub">进教室前最后看这一页；打印时也只打印这一节即可。</p>
+
+  <div class="card" style="background:var(--card);border:1px solid var(--line);border-radius:9px;padding:16px 18px">
+    <h3 style="margin-top:0">必须能脱口而出的 10 句</h3>
+    <ol>
+      <li>主键标识一行，外键保证引用有效；学生课程多对多用 enrollment 拆成两个一对多。</li>
+      <li>统计人数用 <code>COUNT(e.enrollment_id)</code>，因为 LEFT JOIN 下没人选会产生 NULL 行。</li>
+      <li><code>WHERE</code> 过滤行，<code>HAVING</code> 过滤分组；聚合在 <code>GROUP BY</code> 之后。</li>
+      <li>索引换读性能，写有代价；复合索引按最左前缀生效。</li>
+      <li>选课在事务里：检查容量、查重、插入，失败 <code>ROLLBACK</code>。</li>
+      <li>403 是无权限，404 是不存在/不暴露；私有引用越权返回 404。</li>
+      <li>权限过滤在检索 SQL 的 <code>WHERE</code> 里，候选阶段就隔离。</li>
+      <li>BM25 管术语，向量管语义；置信度 ≥ 0.25 走 BM25，否则走向量。</li>
+      <li>引用来自 <code>doc_chunk</code>，<code>qa_citation</code> 记录来源，可回原文。</li>
+      <li>课程重点是数据库设计与业务闭环，RAG 是业务数据上的扩展。</li>
+    </ol>
+  </div>
+
+  <div class="grid2">
+    <div class="callout green">
+      <b>数字：</b>9 张表、24 条 SQL、40 题评测；问答取 4 条证据，评测看 Recall@5；
+      Hit@1 0.875、Recall@5 0.975、MRR 0.915；门控阈值 0.25；名单轮询 5 秒。
+    </div>
+    <div class="callout gold">
+      <b>账号：</b>学生 <code>202700130103 / q103</code>（备选 q104）；
+      教师 <code>T1002 / q002</code>；满员课「编译原理」5/5、「数据库原理」9/9。
+    </div>
+  </div>
+
+  <div class="callout red">
+    <b>不要硬说：</b>“多进程也绝对不会超卖”（应说单进程行锁不超卖，多进程需换独立数据库）；
+    “检索准确率 100%”（应报评测指标）；“实时推送”（实际是 5 秒轮询）。
+  </div>
+
+  <div class="foot">
+    验收前置知识 · 题目二 · 可离线打开 / 打印 · 概念数字以当前实现与页面为准
+  </div>
+</section>
+
+</div>
+</main>
+</div>
+
+<script>
+(function () {
+  // 复制
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.dataset.copy);
+      if (!el) return;
+      var text = el.innerText;
+      var done = function () { var o = btn.textContent; btn.textContent = '已复制'; setTimeout(function(){ btn.textContent = o; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(text, done); });
+      } else { fallback(text, done); }
+    });
+  });
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // 自测进度
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[type="checkbox"][data-key]'));
+  var total = boxes.length;
+  var ztext = document.getElementById('ztext');
+  var zbar = document.getElementById('zbar');
+  function refresh() {
+    var n = boxes.filter(function(b){ return b.checked; }).length;
+    if (ztext) ztext.textContent = n + ' / ' + total;
+    if (zbar) zbar.style.width = (total ? n / total * 100 : 0) + '%';
+    boxes.forEach(function(b){ var w = b.closest('.check'); if (w) w.classList.toggle('done', b.checked); });
+  }
+  boxes.forEach(function (b) {
+    b.checked = localStorage.getItem('pre-' + b.dataset.key) === '1';
+    b.addEventListener('change', function () {
+      localStorage.setItem('pre-' + b.dataset.key, b.checked ? '1' : '0');
+      refresh();
+    });
+  });
+  refresh();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    boxes.forEach(function (b) { b.checked = false; localStorage.setItem('pre-' + b.dataset.key, '0'); });
+    refresh();
+  });
+
+  // 搜索过滤
+  var input = document.getElementById('filter');
+  var hint = document.getElementById('filterHint');
+  var items = Array.prototype.slice.call(document.querySelectorAll('.concept, details.qa'));
+  items.forEach(function (el) {
+    el.dataset.text = (el.textContent || '').toLowerCase();
+  });
+  if (input) {
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      var shown = 0;
+      items.forEach(function (el) {
+        var hit = !q || el.dataset.text.indexOf(q) >= 0;
+        el.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      if (hint) hint.textContent = q ? ('匹配 ' + shown + ' 条') : '输入关键词过滤下方卡片';
+    });
+  }
+
+  // 目录高亮
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        links.forEach(function (a) { a.classList.remove('active'); });
+        var a = map[en.target.id];
+        if (a) a.classList.add('active');
+      });
+    }, { rootMargin: '-12% 0px -72% 0px', threshold: 0 });
+    document.querySelectorAll('section[id]').forEach(function (s) { obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

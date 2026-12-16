@@ -13,13 +13,14 @@ INSERT INTO account (username, password_hash, role, real_name, email) VALUES
 ('T1006', 'scrypt:32768:8:1$WA4QRLLLe7YBcYaZ$92bc85dcab5bb9819bf816e2076a2212192d273647c5363fa534329ab856ffcc9feb6311835bee59c23b436644dc32db173f46e1e53f61df7c2074cd29aec806', 'teacher', '林慧', 'T1006@school.edu');
 
 -- ------- 教师子类 (teacher) -------
-INSERT INTO teacher (username, title, department) VALUES
-('T1001', '副教授', '计算机学院'),
-('T1002', '讲师',   '计算机学院'),
-('T1003', '副教授', '计算机学院'),
-('T1004', '教授',   '计算机学院'),
-('T1005', '讲师',   '软件学院'),
-('T1006', '教授',   '人工智能学院');
+-- 院系已上提到超类 account.department, 这里只写教师专有属性
+INSERT INTO teacher (username, title) VALUES
+('T1001', '副教授'),
+('T1002', '讲师'),
+('T1003', '副教授'),
+('T1004', '教授'),
+('T1005', '讲师'),
+('T1006', '教授');
 
 -- ------- 学生账户 (account) -------
 INSERT INTO account (username, password_hash, role, real_name, email) VALUES
@@ -79,6 +80,16 @@ INSERT INTO student (username, major, grade, total_credits) VALUES
 ('202700130124', '软件工程',         '2027',  6.5),
 ('202700130125', '计算机科学与技术', '2027',  7.0);
 
+-- ------- 学院回填 (师生共有属性, 放在超类 account) -------
+-- 教师按所属院系, 学生按专业所属学院; 之后课程用 open_department 限定可选范围
+UPDATE account SET department='计算机学院'   WHERE username IN ('T1001','T1002','T1003','T1004');
+UPDATE account SET department='软件学院'     WHERE username = 'T1005';
+UPDATE account SET department='人工智能学院' WHERE username = 'T1006';
+UPDATE account SET department='计算机学院'
+ WHERE username IN (SELECT username FROM student WHERE major='计算机科学与技术');
+UPDATE account SET department='软件学院'
+ WHERE username IN (SELECT username FROM student WHERE major='软件工程');
+
 -- ------- 12 门课 -------
 -- course_id=1 数据库原理 (T1001 刘博)
 -- course_id=2 操作系统   (T1001 刘博)
@@ -98,6 +109,12 @@ INSERT INTO course (course_id, name, teacher_id, capacity, credits, semester) VA
 (10, '人工智能导论',    'T1006', 60, 3.0, '2025-2026-1'),
 (11, '机器学习基础',    'T1006', 40, 3.5, '2025-2026-2'),
 (12, '编译原理',        'T1002',  5, 4.0, '2025-2026-2');  -- 容量=已选人数, 用于满员异常演示
+
+-- ------- 开放学院 -------
+-- 种子数据里所有课程默认全校开放(open_department = NULL), 保证既有选课数据与演示流程一致。
+-- 需要演示"仅某学院可选"时, 用教师端编辑课程把开放学院设为软件学院,
+-- 再用计算机学院的学生尝试选课即可看到拒绝提示; 演示后改回"全校开放"。
+-- 也可以直接执行: UPDATE course SET open_department='软件学院' WHERE course_id=5;
 
 -- ------- 选课关系 -------
 INSERT INTO enrollment (student_id, course_id) VALUES

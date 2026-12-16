@@ -126,7 +126,7 @@ def test_last_seat(base):
         success = sum("选课成功" in h for h in result.values())
         full = sum("该课已满" in h for h in result.values())
         count = sql_one(
-            f"SELECT COUNT(*) FROM enrollment WHERE course_id={cid} AND status='active'")[0]
+            f"SELECT COUNT(*) FROM enrollment WHERE course_id={cid}")[0]
         ok = success == 1 and full == 1 and count == 1
         return ok, f"成功={success}, 已满={full}, 实际人数={count}"
     finally:
@@ -160,7 +160,7 @@ def test_credit_cap(base):
             SELECT COALESCE(SUM(c.credits), 0)
             FROM enrollment e
             JOIN course c ON e.course_id = c.course_id
-            WHERE e.student_id = '202700130112' AND e.status = 'active'
+            WHERE e.student_id = '202700130112'
               AND c.status = 'active' AND c.semester = '2099-2100-2'
         """)[0]
         ok = success == 1 and over == 1 and float(total) <= 20.0
@@ -286,7 +286,7 @@ def test_edit_and_drop(base):
         ok_drop = "已退课" in html
         ok_drop = ok_drop and "已退课" in s2.post(f"/drop/{cid}")
         active = sql_one(
-            f"SELECT COUNT(*) FROM enrollment WHERE course_id={cid} AND status='active'")[0]
+            f"SELECT COUNT(*) FROM enrollment WHERE course_id={cid}")[0]
 
         ok = (ok_enroll and ok_reject and ok_edit and ok_drop
               and int(cap) == 5 and int(active) == 0)

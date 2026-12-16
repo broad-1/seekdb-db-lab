@@ -145,7 +145,7 @@ FROM enrollment e
 JOIN course c  ON e.course_id = c.course_id
 JOIN account t ON c.teacher_id = t.username
 JOIN account s ON e.student_id = s.username
-WHERE s.username = '202700130101' AND e.status = 'active'
+WHERE s.username = '202700130101'
 ORDER BY c.course_id
 """)
 print("Q2 202700130101 选课详情:", cursor.fetchall())
@@ -155,7 +155,7 @@ cursor.execute("""
 SELECT c.name, c.capacity,
        COUNT(e.enrollment_id) AS enrolled,
        c.capacity - COUNT(e.enrollment_id) AS remaining
-FROM course c LEFT JOIN enrollment e ON c.course_id = e.course_id AND e.status = 'active'
+FROM course c LEFT JOIN enrollment e ON c.course_id = e.course_id
 GROUP BY c.course_id, c.name, c.capacity
 ORDER BY remaining ASC
 """)
@@ -180,14 +180,14 @@ for (sid,) in cursor.fetchall():
     cursor.execute(f"""
         SELECT COALESCE(SUM(c.credits), 0)
         FROM enrollment e JOIN course c ON e.course_id = c.course_id
-        WHERE e.student_id = '{sid}' AND e.status = 'active' AND c.status = 'active'
+        WHERE e.student_id = '{sid}' AND c.status = 'active'
     """)
     total = cursor.fetchone()[0]
     cursor.execute(f"UPDATE student SET total_credits = {float(total)} WHERE username = '{sid}'")
 print("  student.total_credits 已按实际选课回填")
 
 # Q5: 事务完整性测试 - 选课 + 学分缓存必须在同一事务内一起更新
-cursor.execute("SELECT COUNT(*) FROM enrollment WHERE course_id=2 AND status='active'")
+cursor.execute("SELECT COUNT(*) FROM enrollment WHERE course_id=2")
 before = cursor.fetchone()[0]
 cursor.execute("SELECT total_credits FROM student WHERE username='202700130104'")
 before_credit = cursor.fetchone()[0]
@@ -200,7 +200,7 @@ cursor.execute("UPDATE student SET total_credits = total_credits + 4.0 "
 cursor.execute("INSERT INTO enroll_log (student_id, course_id, action, course_name, "
                "credits, semester) VALUES ('202700130104', 2, 'enroll', '操作系统', 4.0, '2025-2026-1')")
 cursor.execute("COMMIT")
-cursor.execute("SELECT COUNT(*) FROM enrollment WHERE course_id=2 AND status='active'")
+cursor.execute("SELECT COUNT(*) FROM enrollment WHERE course_id=2")
 after = cursor.fetchone()[0]
 cursor.execute("SELECT total_credits FROM student WHERE username='202700130104'")
 after_credit = cursor.fetchone()[0]

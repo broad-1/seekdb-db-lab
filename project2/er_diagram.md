@@ -25,10 +25,10 @@
 
 | 实体 | 主键 | 主要属性 | 说明 |
 |---|---|---|---|
-| 账户 account | <u>username</u> 学号/工号 | password_hash、role、real_name、email | 登录超类，师生共用一张表，学号/工号唯一性由主键保证 |
+| 账户 account | <u>username</u> 学号/工号 | password_hash、role、real_name、department、email | 登录超类，师生共用一张表，学号/工号唯一性由主键保证；学院为师生共有属性 |
 | 学生 student | <u>username</u>（同为外键） | major、grade、total_credits | 账户的子类，1:1 同主键；total_credits 是累计学分缓存 |
-| 教师 teacher | <u>username</u>（同为外键） | title、department | 账户的子类，1:1 同主键 |
-| 课程 course | <u>course_id</u> | name、capacity、credits、semester、status | 教师开课；capacity>0 由 CHECK 约束 |
+| 教师 teacher | <u>username</u>（同为外键） | title | 账户的子类，1:1 同主键；院系已在超类 |
+| 课程 course | <u>course_id</u> | name、capacity、credits、semester、open_department、status | 教师开课；capacity>0 由 CHECK 约束；open_department 为空表示全校开放 |
 | 选退履历 enroll_log | <u>log_id</u> | action、action_at、course_name、credits、semester | 追加式审计表，快照课程名/学分/学期 |
 | 教师资料 teacher_material | <u>material_id</u> | title、file_type、file_size、status | 恒为课程公开资料 |
 | 学生资料 student_material | <u>material_id</u> | title、file_type、file_size、status | 恒为私有，仅上传者可见 |
@@ -46,7 +46,7 @@
 | 继承 | 账户 — 学生 | 1 : 1 | student.username 同主键指向 account |
 | 继承 | 账户 — 教师 | 1 : 1 | teacher.username 同主键指向 account |
 | 授课 | 教师 — 课程 | 1 : N | course.teacher_id |
-| 选课 | 学生 — 课程 | M : N | 落地为 `enrollment` 表：status、enrolled_at、dropped_at，且 UNIQUE(student_id, course_id) |
+| 选课 | 学生 — 课程 | M : N | 落地为 `enrollment` 表：enrolled_at，且 UNIQUE(student_id, course_id)；退课为物理删除 |
 | 记录 | 学生 — 选退履历 | 1 : N | enroll_log.student_id |
 | 对应 | 课程 — 选退履历 | 1 : N | enroll_log.course_id |
 | 上传 | 教师 — 教师资料 | 1 : N | teacher_material.uploader_id |
@@ -85,11 +85,13 @@ flowchart TB
   A3([role]):::attr
   A4([real_name]):::attr
   A5([email]):::attr
+  A6([department]):::attr
   ACC --- A1
   ACC --- A2
   ACC --- A3
   ACC --- A4
   ACC --- A5
+  ACC --- A6
 
   S1([<u>username</u>]):::attr
   S2([major]):::attr
@@ -102,10 +104,8 @@ flowchart TB
 
   T1([<u>username</u>]):::attr
   T2([title]):::attr
-  T3([department]):::attr
   TEA --- T1
   TEA --- T2
-  TEA --- T3
 ```
 
 ### 5. 图 2：课程、选课与选退履历
@@ -148,12 +148,8 @@ flowchart TB
   CRS --- C5
   CRS --- C6
 
-  P1([status 在修/已退]):::attr
-  P2([enrolled_at]):::attr
-  P3([dropped_at]):::attr
+  P1([enrolled_at]):::attr
   R_P --- P1
-  R_P --- P2
-  R_P --- P3
 
   L1([<u>log_id</u>]):::attr
   L2([action 选/退]):::attr
@@ -319,6 +315,7 @@ erDiagram
         varchar password_hash "NOT NULL"
         varchar role "NOT NULL CHECK(teacher|student)"
         varchar real_name "NOT NULL"
+        varchar department "学院(师生共有)"
         varchar email
         datetime created_at
     }
@@ -334,7 +331,6 @@ erDiagram
     teacher {
         varchar username PK, FK "→account"
         varchar title
-        varchar department
         datetime created_at
     }
 
@@ -345,6 +341,7 @@ erDiagram
         int     capacity "NOT NULL DEFAULT 30 CHECK(>0)"
         decimal credits "NOT NULL"
         varchar semester "NOT NULL"
+        varchar open_department "空=全校开放"
         varchar status "NOT NULL CHECK(active|closed|cancelled)"
         datetime created_at
     }
@@ -353,9 +350,7 @@ erDiagram
         int     enrollment_id PK "AUTO_INCREMENT"
         varchar student_id FK "→student NOT NULL"
         int     course_id FK "→course NOT NULL"
-        varchar status "NOT NULL DEFAULT active CHECK(active|dropped)"
         datetime enrolled_at
-        datetime dropped_at
         unique  student_id_course_id "UNIQUE(student_id, course_id)"
     }
 
@@ -475,7 +470,7 @@ erDiagram
 | 学号/工号唯一性 | 由 `account` 主键天然保证 | 数据库无法跨表约束，只能靠格式 CHECK 或触发器 |
 | 公共字段 | 只存一份 | real_name/email 等重复两份 |
 | 学生专有属性 | 落在 `student`（如 `total_credits`、`major`） | 落在学生表 |
-| 教师专有属性 | 落在 `teacher`（如 `title`、`department`） | 落在教师表 |
+| 教师专有属性 | 落在 `teacher`（如 `title`）；师生共有的学院落在 `account.department` | 落在教师表 / 超类 |
 
 `qa_log.asker_id` 指向超类 `account`，因为**教师和学生都会提问**；如果把提问人指向某个子类，
 就会出现"一半提问者的外键无法约束"的问题。
@@ -509,12 +504,12 @@ erDiagram
 ## 五、关系模式
 
 ### 函数依赖与范式
-- `account.username → password_hash, role, real_name, email, created_at`（BCNF）
+- `account.username → password_hash, role, real_name, department, email, created_at`（BCNF）
 - `student.username → major, grade, total_credits, created_at`（BCNF；主键继承自 account）
-- `teacher.username → title, department, created_at`（BCNF）
-- `course.course_id → name, teacher_id, capacity, credits, semester, status`（BCNF）
-- `enrollment.enrollment_id → student_id, course_id, status, enrolled_at, dropped_at`
-  同时 `(student_id, course_id) → enrollment_id, status`（UNIQUE 等价候选键，BCNF）
+- `teacher.username → title, created_at`（BCNF）
+- `course.course_id → name, teacher_id, capacity, credits, semester, open_department, status`（BCNF）
+- `enrollment.enrollment_id → student_id, course_id, enrolled_at`
+  同时 `(student_id, course_id) → enrollment_id, enrolled_at`（UNIQUE 等价候选键，BCNF）
 - `enroll_log.log_id → student_id, course_id, action, action_at, course_name, credits, semester`（BCNF；
   `course_name/credits/semester` 是**刻意的历史快照**，不依赖 course_id 的当前值）
 - `teacher_material.material_id → course_id, uploader_id, title, description, file_path, file_type, file_size, status`（BCNF）

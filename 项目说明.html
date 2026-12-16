@@ -317,7 +317,7 @@ details.qa[open]{border-color:var(--accent)}
     <tr><td><code>xxx_id</code></td><td>编号</td><td>主键，唯一标识一行（如 course_id=课程编号）</td></tr>
     <tr><td><code>created_at</code></td><td>创建时间</td><td>这行数据什么时候插入的</td></tr>
     <tr><td><code>updated_at</code></td><td>更新时间</td><td>这行数据最后什么时候改的</td></tr>
-    <tr><td><code>status</code></td><td>状态</td><td>active=有效，deleted=已删除，dropped=已退课</td></tr>
+    <tr><td><code>status</code></td><td>状态</td><td>active=有效；deleted=已删除（资料软删除）；closed/cancelled=课程关闭/取消</td></tr>
   </table>
 
   <h4>account / student / teacher 三张表（账号：超类 + 两个子类）</h4>
@@ -366,13 +366,12 @@ details.qa[open]{border-color:var(--accent)}
     <tr><td><code>enrollment_id</code></td><td>选课记录编号</td><td>主键</td></tr>
     <tr><td><code>student_id</code></td><td>学生编号</td><td>外键，指向 student 表（一定是学生）</td></tr>
     <tr><td><code>course_id</code></td><td>课程编号</td><td>外键，指向 course 表</td></tr>
-    <tr><td><code>status</code></td><td>选课状态</td><td>active=在修，dropped=已退课</td></tr>
-    <tr><td><code>enrolled_at</code></td><td>选课时间</td><td>最近一次选课的时间；退课后重选会刷新</td></tr>
-    <tr><td><code>dropped_at</code></td><td>退课时间</td><td>什么时候退的（没退为空）</td></tr>
+    <tr><td><code>enrolled_at</code></td><td>选课时间</td><td>本次选课的时间</td></tr>
   </table>
+  <p><b>这张表只保存“当前在选”：</b>有行就代表在选，退课时直接删掉这一行，名额随之释放。所以容量、学期学分这些统计直接数行即可，不需要每处再加“状态等于在选”的条件。</p>
 
   <h4>enroll_log 表（选课履历，追加式日志）</h4>
-  <p><code>enrollment</code> 只保存“当前状态”；每次选课或退课成功，系统都会往 <code>enroll_log</code> 追加一行。这张表只增不改不删，所以“选 → 退 → 重选”的完整时间线不会丢。</p>
+  <p><code>enrollment</code> 只保存“当前在选”，退课时这一行会被删掉；每次选课或退课成功，系统都会往 <code>enroll_log</code> 追加一行。这张表只增不改不删，所以“选 → 退 → 重选”的完整时间线不会丢。</p>
   <table>
     <tr><th>字段名</th><th>中文意思</th><th>说明</th></tr>
     <tr><td><code>log_id</code></td><td>日志编号</td><td>主键，自增</td></tr>
@@ -387,10 +386,10 @@ details.qa[open]{border-color:var(--accent)}
   </table>
   <div class="callout">
     <b>为什么有了 enrollment 还要 enroll_log？</b><br>
-    <code>enrollment</code> 回答“现在是否在修”，同一学生对同一门课只有一行；退课后重选会复用这一行，
-    把 <code>enrolled_at</code> 刷新为本次选课时间并清空 <code>dropped_at</code>。
-    如果只看它，中间的“退课”事件就被覆盖了。<code>enroll_log</code> 专门追加保存每一次选课/退课事件，
-    并快照当时的课程名、学分、学期，因此“选 → 退 → 重选”的每一步都能查到。
+    <code>enrollment</code> 回答“现在是否在修”，同一学生对同一门课只有一行；退课时这一行被物理删除，
+    重选就是重新插入一行。也就是说，它只留得下“此刻”的状态，留不下过程。
+    <code>enroll_log</code> 专门追加保存每一次选课/退课事件，并快照当时的课程名、学分、学期，
+    因此“选 → 退 → 重选”的每一步都能查到，履历页就是按这张表还原的时间线。
   </div>
 
   <h4>teacher_material / student_material 两张表（资料，按角色分表）</h4>
@@ -471,7 +470,7 @@ details.qa[open]{border-color:var(--accent)}
     <tr><td><code>account</code></td><td><code>username=T1001 · real_name=刘博 · role=teacher</code></td><td>教师和学生账号（学号/工号唯一，姓名可重名）</td></tr>
     <tr><td><code>student</code></td><td><code>username=202700130101 · major=计算机科学与技术 · total_credits=17.5</code></td><td>学生专有属性，累计学分随选课/退课同步</td></tr>
     <tr><td><code>course</code></td><td><code>course_id=1 · name=数据库原理 · capacity=9 · credits=3.5</code></td><td>一门课：谁教、招多少人、几学分</td></tr>
-    <tr><td><code>enrollment</code></td><td><code>enrollment_id=2 · student_id='202700130102' · course_id=1 · status=active</code></td><td>谁选了哪门课；退课只改状态，不删记录</td></tr>
+    <tr><td><code>enrollment</code></td><td><code>enrollment_id=2 · student_id='202700130102' · course_id=1 · enrolled_at=2026-12-13</code></td><td>谁选了哪门课；退课直接删掉这一行，历史记在 enroll_log</td></tr>
     <tr><td><code>enroll_log</code></td><td><code>log_id=2 · student_id='202700130102' · course_id=6 · action=drop · course_name=计算机组成原理</code></td><td>追加式选退履历，保存课程名/学分/学期快照</td></tr>
     <tr><td><code>teacher_material</code></td><td><code>material_id=1 · course_id=1 · uploader_id='T1001' · title=第1章-引言</code></td><td>教师公共资料</td></tr>
     <tr><td><code>student_note</code></td><td><code>note_id=4 · student_id='202700130102' · course_id=1 · title=关系代数笔记</code></td><td>学生私有笔记</td></tr>
@@ -666,12 +665,12 @@ details.qa[open]{border-color:var(--accent)}
       <text class="attrT" x="135" y="594" text-anchor="middle" text-decoration="underline">qa_id</text>
       <path class="lk" d="M135 540 L135 572"/>
 
-      <ellipse class="attr" cx="245" cy="455" rx="40" ry="16"/>
-      <text class="attrT" x="245" y="459" text-anchor="middle">status</text>
+      <ellipse class="attr" cx="245" cy="455" rx="54" ry="16"/>
+      <text class="attrT" x="245" y="459" text-anchor="middle">enrolled_at</text>
       <path class="lk" d="M295 410 L258 439"/>
 
-      <ellipse class="attr" cx="365" cy="455" rx="54" ry="16"/>
-      <text class="attrT" x="365" y="459" text-anchor="middle">enrolled_at</text>
+      <ellipse class="attr" cx="365" cy="455" rx="40" ry="16"/>
+      <text class="attrT" x="365" y="459" text-anchor="middle">enrollment_id</text>
       <path class="lk" d="M315 410 L345 439"/>
 
       <!-- 图例 -->
@@ -688,7 +687,7 @@ details.qa[open]{border-color:var(--accent)}
       <text x="795" y="637" font-size="10.5" fill="#6b665c">此处不画线以免交叉。</text>
     </svg>
     <div class="cap">
-      M:N 落在 <code>enrollment</code> 中间表，并带 <code>status / enrolled_at</code> 两个联系属性；
+      M:N 落在 <code>enrollment</code> 中间表，联系属性是 <code>enrolled_at</code>；
       每次选课或退课事件再追加到 <code>enroll_log</code>，完整保留选退履历；
       资料和笔记都同时挂课程与作者，索引才有 <code>course_id / owner_id / visibility</code> 三元组。
     </div>
@@ -700,7 +699,7 @@ details.qa[open]{border-color:var(--accent)}
   <p>这条规则在我们项目里是这样<b>具体实施</b>的，拿图上两条边走一遍：</p>
   <ul>
     <li><b>任教（1:N，一个教师教多门课）</b>：把"1 端" <code>teacher</code> 的主键 <code>username</code> 放到"N 端" <code>course</code> 里，变成 <code>course.teacher_id</code> 外键。于是"某门课是谁教的"只要 <code>course JOIN account ON teacher_id=username</code>（姓名存在超类里），不用单独建一张"任教表"。</li>
-    <li><b>选课（M:N，一个学生选多门课、一门课被多个学生选）</b>：两边都放不下对方的主键，所以<b>单独建一张</b> <code>enrollment</code> 表，里面放 <code>student_id</code>（→ student）和 <code>course_id</code>（→ course）两个外键，再带上联系自己的属性 <code>status / enrolled_at / dropped_at</code>。"张查理选了哪些课"就是 <code>enrollment JOIN course WHERE student_id='202700130102'</code>。</li>
+    <li><b>选课（M:N，一个学生选多门课、一门课被多个学生选）</b>：两边都放不下对方的主键，所以<b>单独建一张</b> <code>enrollment</code> 表，里面放 <code>student_id</code>（→ student）和 <code>course_id</code>（→ course）两个外键，再带上联系自己的属性 <code>enrolled_at</code>。退课即删除这一行，历史由 <code>enroll_log</code> 追加保存。"张查理选了哪些课"就是 <code>enrollment JOIN course WHERE student_id='202700130102'</code>。</li>
     <li>其余联系同理：<b>包含</b>（1:N）→ <code>teacher_material.course_id</code>；<b>归属</b>（1:N）→ <code>student_note.course_id</code>；<b>提问</b>（1:N）→ <code>qa_log.asker_id</code>。</li>
   </ul>
   <table>
@@ -725,7 +724,7 @@ details.qa[open]{border-color:var(--accent)}
 student(username, major, grade, total_credits, created_at)
 teacher(username, title, department, created_at)
 course(course_id, name, teacher_id, capacity, credits, semester, status, created_at)
-enrollment(enrollment_id, student_id, course_id, status, enrolled_at, dropped_at)
+enrollment(enrollment_id, student_id, course_id, enrolled_at)
 enroll_log(log_id, student_id, course_id, action, action_at, course_name, credits, semester)
 teacher_material(material_id, course_id, uploader_id, title, description, file_path, file_type, file_size, status, ...)
 student_material(material_id, course_id, uploader_id, title, description, file_path, file_type, file_size, status, ...)
@@ -818,10 +817,7 @@ CREATE TABLE enrollment (
     enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
     student_id    VARCHAR(50) NOT NULL,
     course_id     INT NOT NULL,
-    status        VARCHAR(20) NOT NULL DEFAULT 'active'
-                  CHECK (status IN ('active', 'dropped')),
     enrolled_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
-    dropped_at    DATETIME,
     UNIQUE (student_id, course_id),
     INDEX idx_enrollment_student (student_id),
     INDEX idx_enrollment_course (course_id),
@@ -838,7 +834,7 @@ CREATE TABLE enrollment (
     <tr><th>CRUD 操作</th><th>系统里的真实业务入口</th><th>实际 SQL / 数据表</th></tr>
     <tr><td><b>C 新增</b></td><td>教师建课；学生选课；上传资料；新建笔记</td><td><code>INSERT INTO course / enrollment / teacher_material / student_material / student_note / teacher_note</code>；选课同时 <code>UPDATE student.total_credits</code></td></tr>
     <tr><td><b>R 查询</b></td><td>课程搜索；在修课程；教师查看选课名单；资料与笔记列表</td><td><code>SELECT ... WHERE</code>；名单和在修课程使用 <code>enrollment JOIN course JOIN account</code></td></tr>
-    <tr><td><b>U 修改</b></td><td>编辑课程、资料标题和笔记；退课；退课后重选</td><td><code>UPDATE course / teacher_material / student_note</code>；退课改 <code>enrollment.status='dropped'</code> 并扣减 <code>student.total_credits</code></td></tr>
+    <tr><td><b>U 修改</b></td><td>编辑课程、资料标题和笔记；退课；退课后重选</td><td><code>UPDATE course / teacher_material / student_note</code>；退课用 <code>DELETE</code> 删除选课行并扣减 <code>student.total_credits</code></td></tr>
     <tr><td><b>D 删除</b></td><td>教师或上传者删除资料；学生删除自己的笔记</td><td>资料用 <code>UPDATE ... SET status='deleted'</code> 软删除（学生只能删本人私有资料）；笔记用 <code>DELETE FROM student_note / teacher_note</code></td></tr>
   </table>
   <p class="note">新增、修改、删除都在服务端校验角色与资源归属；多表 JOIN 和 GROUP BY 聚合的具体页面见 4.10。</p>
@@ -905,20 +901,20 @@ BEGIN;
   <span class="c">--    （顺序固定：学生行 → 课程行，所有写事务都遵守，防死锁）</span>
   SELECT capacity, credits, semester FROM course
    WHERE course_id = 4 AND status='active' FOR UPDATE;
-  <span class="c">-- ③ 是否已选过：active 直接拦，dropped 则复用原记录</span>
-  SELECT enrollment_id, status FROM enrollment
+  <span class="c">-- ③ 是否已选过：查到行就说明当前在选，直接拦掉</span>
+  SELECT enrollment_id FROM enrollment
    WHERE student_id = '202700130104' AND course_id = 4;
   <span class="c">-- ④ 当前已选人数，要和 capacity(=50) 比</span>
   SELECT COUNT(*) FROM enrollment
-   WHERE course_id = 4 AND status='active';
+   WHERE course_id = 4;
   <span class="c">-- ⑤ 该生 2025-2026-1 学期已选总学分，要和 20 上限比</span>
   SELECT SUM(c.credits) FROM enrollment e
    JOIN course c ON c.course_id = e.course_id
-   WHERE e.student_id = '202700130104' AND e.status='active'
+   WHERE e.student_id = '202700130104'
      AND c.status='active' AND c.semester = '2025-2026-1';
-  <span class="c">-- ⑥ 全部校验通过 → 插入选课记录</span>
-  INSERT INTO enrollment (student_id, course_id, status)
-   VALUES ('202700130104', 4, 'active');
+  <span class="c">-- ⑥ 全部校验通过 → 插入选课记录（退课为物理删除，重选即重新插入）</span>
+  INSERT INTO enrollment (student_id, course_id)
+   VALUES ('202700130104', 4);
 COMMIT;   <span class="c">-- 任一步失败 → ROLLBACK，上面 ①~⑥ 的改动全部撤销</span></code></pre>
     </div>
     <div>
@@ -1038,15 +1034,15 @@ if (17.5 &gt; 20) { ROLLBACK; }                     <span class="c">-- 17.5 不�
     <b>失败提示原文：</b>“选课失败：2025-2026-1 学期已选 17.5 学分，本课程 4.0 学分，选课后 21.5 学分，超过每学期 20 学分上限”。
     前端在弹窗里也会先算一遍“选后总学分”，超限直接弹失败框，不提交请求。
   </div>
-  <p>退课会自动释放学分：<code>status</code> 改为 <code>dropped</code> 后，上面的 <code>SUM</code> 不再统计它，名额也同时释放。
+  <p>退课会自动释放学分：退课时删除这条选课行，上面的 <code>SUM</code> 自然不再统计它，名额也同时释放。
     上限可用环境变量 <code>MAX_CREDITS_PER_SEMESTER</code> 调整，不需要改业务代码。</p>
 
   <h3>4.6 其他异常与边界</h3>
   <table>
     <tr><th>场景</th><th>判断</th><th>结果</th></tr>
-    <tr><td>重复选课</td><td>已有 active 行 / UNIQUE 约束</td><td>回滚，提示"已选过"</td></tr>
+    <tr><td>重复选课</td><td>已有选课行 / UNIQUE 约束</td><td>回滚，提示"已选过"</td></tr>
     <tr><td>课程不存在</td><td>查不到 active 课程</td><td>回滚，提示"课程不存在"</td></tr>
-    <tr><td>退课后重选</td><td>已有 dropped 行 → UPDATE status</td><td>复用原记录</td></tr>
+    <tr><td>退课后重选</td><td>旧行已删除 → INSERT 新行</td><td>正常选上，唯一约束防并发重复</td></tr>
     <tr><td>教师缩小容量</td><td>capacity < 已选人数</td><td>拒绝</td></tr>
     <tr><td>编辑不存在课程</td><td>先查存在性</td><td>404（不是 403）</td></tr>
     <tr><td>学生调教师接口</td><td>role_required</td><td>403</td></tr>
@@ -1100,7 +1096,7 @@ if (17.5 &gt; 20) { ROLLBACK; }                     <span class="c">-- 17.5 不�
     <tr><td>上传者删除资料</td><td>标记 status='deleted'</td><td>删对应片段 + 检索时再校验</td><td>资料表 <code>status</code> 置 deleted；删对应 <code>doc_chunk</code>，<code>chunk_term</code> 级联删；检索时 <code>_alive_where</code> 再校验一次来源表 <code>status='active'</code> 双保险</td></tr>
     <tr><td>学生/教师新增、编辑笔记</td><td>INSERT/UPDATE student_note / teacher_note</td><td>重建该笔记的私有 chunk</td><td>重建 <code>source_type='student_note' / 'teacher_note'</code> 的 chunk，<code>owner_id</code>=本人、<code>visibility='private'</code>，只有本人检索可见</td></tr>
     <tr><td>学生/教师删除笔记</td><td>DELETE 对应笔记表</td><td>删 chunk；词项级联清理</td><td><code>rag_index</code> 按 <code>source_type + source_id</code> 定位删掉 chunk；<code>chunk_term</code> 靠外键 <code>ON DELETE CASCADE</code> 自动清</td></tr>
-    <tr><td>退课</td><td>enrollment 状态改 dropped</td><td>不删片段；检索时自动过滤</td><td>不动任何 chunk；下次检索时 <code>_perm_where</code> 只取 <code>status='active'</code> 的选课，退课课程的公共资料自然不再进入候选；本人上传到该课程的私有学习资料和笔记仍由 <code>owner_id + private</code> 分支保留</td></tr>
+    <tr><td>退课</td><td>删除 enrollment 选课行</td><td>不删片段；检索时权限子查询立即不再命中该课</td><td>不动任何 chunk；下次检索时 <code>_perm_where</code> 只取 <code>status='active'</code> 的选课，退课课程的公共资料自然不再进入候选；本人上传到该课程的私有学习资料和笔记仍由 <code>owner_id + private</code> 分支保留</td></tr>
   </table>
   <div class="callout green">
     <b>一句话：</b>业务数据是主，索引是派生；删除用软删除 + 检索存活校验双保险，退课靠权限 SQL 实时生效。
@@ -1163,7 +1159,7 @@ OR
   <p>逐行拆开看（学生版）：</p>
   <table>
     <tr><th>这一行</th><th>大白话</th></tr>
-    <tr><td><code>course_id IN (SELECT course_id FROM enrollment WHERE student_id='202700130102' AND status='active')</code></td><td>先查出"张查理正在修哪些课"——子查询得到 {1, 2, 6}，外层只保留这些课的片段</td></tr>
+    <tr><td><code>course_id IN (SELECT course_id FROM enrollment WHERE student_id='202700130102')</code></td><td>先查出"张查理正在修哪些课"——子查询得到 {1, 2, 6}，外层只保留这些课的片段</td></tr>
     <tr><td><code>AND visibility = 'course'</code></td><td>在这些课里，只保留"课程公开"的资料（visibility=course），排除所有私有学习资料和笔记</td></tr>
     <tr><td><code>OR (owner_id = '202700130102' AND visibility = 'private')</code></td><td>另外再加上"张查理自己的私有学习资料和笔记"——owner 是他本人、标记 private 的片段；这个分支不限定 <code>source_type</code>，所以他的 <code>student_material</code> 和 <code>student_note</code> 两类内容都会进入候选</td></tr>
   </table>
@@ -1373,13 +1369,13 @@ BEGIN;
   SELECT * FROM student WHERE username='202700130104' FOR UPDATE;   <span class="c">-- 先锁学生行</span>
   SELECT * FROM course WHERE course_id=4 FOR UPDATE;              <span class="c">-- 再锁课程行</span>
   <span class="c">-- 重复选课检查、学分 SUM(13.5)、COUNT 容量(6/50) 检查</span>
-  INSERT INTO enrollment (student_id, course_id, status)
-    VALUES ('202700130104', 4, 'active');
+  INSERT INTO enrollment (student_id, course_id)
+    VALUES ('202700130104', 4);
   <span class="c">-- 同一事务里同步累计学分缓存（数据结构 4.0 学分）</span>
   UPDATE student SET total_credits = total_credits + 4.0
     WHERE username = '202700130104';
 COMMIT;</code></pre>
-  <p class="note">退课是对称操作：<code>enrollment.status</code> 置 dropped，同时 <code>total_credits</code> 减去该课学分。
+  <p class="note">退课是对称操作：删除 <code>enrollment</code> 里对应的一行，同时 <code>total_credits</code> 减去该课学分，并追加一条退课履历。
     两步必须在同一事务里，否则会出现"课选上了但总学分没加"；<code>v_student_credits</code> 视图专门用来查这种不一致。</p>
 </section>
 
@@ -1598,23 +1594,21 @@ python app.py</code></pre>
       ]
     },
     enrollment: {
-      label: "enrollment", count: 75, purpose: "学生与课程的 M:N 联系表",
-      note: "UNIQUE(student_id, course_id) 防重复；退课只改 status/dropped_at，不删行。",
+      label: "enrollment", count: 69, purpose: "学生与课程的 M:N 联系表",
+      note: "UNIQUE(student_id, course_id) 防重复；退课直接删行，历史由 enroll_log 追加保存。",
       columns: [
         ["enrollment_id","INT","PK，自增"],
         ["student_id","VARCHAR(50)","FK → student.username"],
         ["course_id","INT","FK → course.course_id"],
-        ["status","VARCHAR(20)","CHECK：active / dropped"],
         ["enrolled_at","DATETIME","默认当前时间"],
-        ["dropped_at","DATETIME","退课时写入"],
         ["UNIQUE","(student_id, course_id)","防重复选课"],
         ["INDEX","idx_enrollment_student / course","按学生、课程查询"]
       ],
-      sampleCols: ["enrollment_id","student_id","course_id","status","enrolled_at","dropped_at"],
+      sampleCols: ["enrollment_id","student_id","course_id","enrolled_at"],
       rows: [
-        [1,"202700130101",1,"dropped","2026-12-05 19:12:31","2026-12-08 11:02:15"],
-        [2,"202700130102",1,"active","2026-12-05 19:12:31",null],
-        [3,"202700130103",1,"active","2026-12-05 19:12:31",null]
+        [2,"202700130102",1,"2026-12-13 20:13:27"],
+        [3,"202700130103",1,"2026-12-15 21:55:17"],
+        [4,"202700130104",1,"2026-12-13 20:13:27"]
       ]
     },
     teacher_material: {
@@ -1780,7 +1774,7 @@ python app.py</code></pre>
     },
     enroll_log: {
       label: "enroll_log", count: 6, purpose: "选课/退课操作日志（追加式，只增不改不删）",
-      note: "enrollment 只存当前状态，重选会刷新 enrolled_at 并清空 dropped_at；本表带课程名/学分/学期快照，完整保留选→退→重选时间线。",
+      note: "enrollment 只存当前在选，退课时该行被删除；本表带课程名/学分/学期快照，完整保留选→退→重选时间线。",
       columns: [
         ["log_id","INT","PK，自增"],
         ["student_id","VARCHAR(50)","FK → student.username，CASCADE"],

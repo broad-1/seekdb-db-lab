@@ -35,6 +35,16 @@
                  value="{{ course[4] if course else '2025-2026-1' }}">
         </div>
       </div>
+      <div class="mb-3">
+        <label class="form-label">开放学院</label>
+        <select class="form-select" name="open_department">
+          <option value="">全校开放</option>
+          {% for d in departments or [] %}
+          <option value="{{ d }}" {{ 'selected' if course and course[6] == d }}>{{ d }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text">留空表示全校开放；选定学院后，只有该学院的学生可以选这门课，已选学生不受影响。</div>
+      </div>
       {% if course %}
       <div class="mb-3">
         <label class="form-label">状态</label>

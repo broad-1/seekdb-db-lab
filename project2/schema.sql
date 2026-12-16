@@ -10,6 +10,8 @@
 -- student / teacher 是两个子类(1:1 子类型表), 各自携带角色专有属性。
 -- 这样既保证了学号/工号在主键层面的全局唯一, 又让"学生总学分"
 -- 这类只属于学生的属性有了合法的落点。
+-- 学院(院系)是师生共有的属性, 因此放在超类 account.department,
+-- 课程用 course.open_department 限定可选学生的学院范围(空=全校开放)。
 
 CREATE DATABASE IF NOT EXISTS project2;
 USE project2;
@@ -44,6 +46,7 @@ CREATE TABLE account (
     password_hash  VARCHAR(255) NOT NULL,
     role           VARCHAR(20)  NOT NULL CHECK (role IN ('teacher', 'student')),
     real_name      VARCHAR(50)  NOT NULL,
+    department     VARCHAR(100),                       -- 所属学院(师生共有, 放在超类)
     email          VARCHAR(100),
     created_at     DATETIME     DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -67,11 +70,11 @@ CREATE TABLE student (
 
 -- ------------------------------------------------------------
 -- 3. teacher: 教师子类（1:1 继承 account）
+--    院系已上提到 account.department(师生共有), 这里只留教师专有属性。
 -- ------------------------------------------------------------
 CREATE TABLE teacher (
     username    VARCHAR(50)  PRIMARY KEY,              -- 工号, 同时是外键
     title       VARCHAR(50),                           -- 职称
-    department  VARCHAR(100),                          -- 院系
     created_at  DATETIME     DEFAULT CURRENT_TIMESTAMP,
 
     FOREIGN KEY (username) REFERENCES account(username)
@@ -88,6 +91,7 @@ CREATE TABLE course (
     capacity   INT          NOT NULL DEFAULT 30,
     credits    DECIMAL(3,1) NOT NULL DEFAULT 3.0,
     semester   VARCHAR(20)  NOT NULL DEFAULT '2025-2026-1',
+    open_department VARCHAR(100),                     -- 开放学院: 空=全校开放, 非空=仅该学院学生可选
     status     VARCHAR(20)  NOT NULL DEFAULT 'active'
                               CHECK (status IN ('active', 'closed', 'cancelled')),
     created_at DATETIME     DEFAULT CURRENT_TIMESTAMP,
@@ -98,18 +102,18 @@ CREATE TABLE course (
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
--- 5. enrollment: 选课关系
---    UNIQUE(student_id, course_id) 防重复选课
---    退课不物理删除, 改 status + dropped_at
+-- 5. enrollment: 选课关系（物理删除）
+--    UNIQUE(student_id, course_id) 防重复选课：同一学生对同一门课最多一行。
+--    退课直接 DELETE 该行, 因此"有行 == 在选", 不需要状态列:
+--      - 容量/学分统计天然只统计在选记录, 不需要额外过滤状态;
+--      - "曾经选过、何时退的"由只追加的 enroll_log 承担, 两张表分工:
+--        enrollment = 当前状态, enroll_log = 事件流。
 -- ------------------------------------------------------------
 CREATE TABLE enrollment (
     enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
     student_id    VARCHAR(50)  NOT NULL,
     course_id     INT  NOT NULL,
-    status        VARCHAR(20) NOT NULL DEFAULT 'active'
-                              CHECK (status IN ('active', 'dropped')),
-    enrolled_at   DATETIME DEFAULT CURRENT_TIMESTAMP,  -- 最近一次选课时间
-    dropped_at    DATETIME,
+    enrolled_at   DATETIME DEFAULT CURRENT_TIMESTAMP,  -- 选课时间
 
     UNIQUE (student_id, course_id),
     INDEX idx_enrollment_student (student_id),
@@ -123,9 +127,10 @@ CREATE TABLE enrollment (
 
 -- ------------------------------------------------------------
 -- 5.1 enroll_log: 选课 / 退课操作日志 (追加式审计表, 只 INSERT 不 UPDATE/DELETE)
---    设计原因: enrollment 表只保存"当前状态", 重选会刷新 enrolled_at 并清空 dropped_at,
---    导致完整的选→退→重选时间线丢失. 这里每次成功选课/退课都追加一条记录,
---    并快照当时的课程名/学分/学期, 即使之后课程改名或改学分, 历史仍准确可追溯.
+--    设计原因: enrollment 采用物理删除, 一行只表示"当前在选"; 退课时该行被删除,
+--    "曾经选过、什么时候退的"这类历史就只存在于本表. 因此每次成功选课/退课都在
+--    同一事务里追加一条记录, 并快照当时的课程名/学分/学期, 即使之后课程改名或
+--    改学分, 历史仍准确可追溯.
 -- ------------------------------------------------------------
 CREATE TABLE enroll_log (
     log_id      INT AUTO_INCREMENT PRIMARY KEY,
@@ -353,7 +358,7 @@ SELECT c.course_id, c.name, c.teacher_id, c.semester, c.credits, c.capacity,
        c.capacity - COUNT(e.enrollment_id)    AS remaining
 FROM course c
 LEFT JOIN enrollment e
-       ON c.course_id = e.course_id AND e.status = 'active'
+       ON c.course_id = e.course_id
 GROUP BY c.course_id, c.name, c.teacher_id, c.semester, c.credits, c.capacity;
 
 -- ------------------------------------------------------------
@@ -379,7 +384,7 @@ CREATE OR REPLACE VIEW v_student_credits AS
 SELECT s.username,
        a.real_name,
        s.total_credits AS cached_total,
-       COALESCE(SUM(CASE WHEN e.status = 'active' AND c.status = 'active'
+       COALESCE(SUM(CASE WHEN c.status = 'active'
                          THEN c.credits END), 0) AS recomputed_total
 FROM student s
 JOIN account a ON a.username = s.username

@@ -17,7 +17,7 @@ SELECT c.course_id, c.name, c.credits, a.real_name AS teacher, e.enrolled_at
 FROM enrollment e
 JOIN course c  ON e.course_id = c.course_id
 JOIN account a ON c.teacher_id = a.username
-WHERE e.student_id = '202700130101' AND e.status = 'active'
+WHERE e.student_id = '202700130101'
 ORDER BY c.course_id;
 
 -- 2. 某教师所授课程的公共资料（teacher_material）
@@ -49,7 +49,7 @@ SELECT c.course_id, c.name, c.capacity,
        COUNT(e.enrollment_id) AS enrolled,
        c.capacity - COUNT(e.enrollment_id) AS remaining
 FROM course c
-LEFT JOIN enrollment e ON c.course_id = e.course_id AND e.status = 'active'
+LEFT JOIN enrollment e ON c.course_id = e.course_id
 GROUP BY c.course_id, c.name, c.capacity
 ORDER BY enrolled DESC;
 
@@ -117,7 +117,7 @@ WHERE course_id = 1 AND status = 'active'
 -- 实际系统以 app.py 的 enroll 为准, 另有学生/课程行锁和学期学分上限校验。
 BEGIN;
   SELECT COUNT(*) INTO @enrolled
-  FROM enrollment WHERE course_id = 1 AND status = 'active';
+  FROM enrollment WHERE course_id = 1;
   -- 应用中先比较 capacity, 再执行插入; 重复选课由 UNIQUE 约束兜底
   INSERT INTO enrollment (student_id, course_id) VALUES ('202700130105', 1);
   -- 学分缓存与业务写入同事务维护, 不会出现"课选上了但总学分没加"
@@ -139,7 +139,7 @@ COMMIT;
 
 -- 13. 已选人数超过容量的课程
 SELECT c.course_id, c.name, c.capacity, COUNT(e.enrollment_id) AS enrolled
-FROM course c JOIN enrollment e ON c.course_id = e.course_id AND e.status = 'active'
+FROM course c JOIN enrollment e ON c.course_id = e.course_id
 GROUP BY c.course_id, c.name, c.capacity
 HAVING COUNT(e.enrollment_id) > c.capacity;
 
@@ -264,10 +264,12 @@ LIMIT 10;
 -- ------------------------------------------------------------
 
 -- 26. 某学生的完整选/退时间线（按时间倒序，含当时课程快照）
---     即使一门课选→退→重选多次，每条事件都会保留；current_status 再关联 enrollment 看当前是否在修。
+--     即使一门课选→退→重选多次，每条事件都会保留；current_status 用存在性判断看当前是否在修。
 SELECT l.action, l.action_at, l.course_id, l.course_name, l.credits, l.semester,
-       (SELECT e.status FROM enrollment e
-         WHERE e.student_id = l.student_id AND e.course_id = l.course_id) AS current_status
+       CASE WHEN EXISTS (SELECT 1 FROM enrollment e
+                          WHERE e.student_id = l.student_id
+                            AND e.course_id = l.course_id)
+            THEN 'active' ELSE 'dropped' END AS current_status
 FROM enroll_log l
 WHERE l.student_id = '202700130102'
 ORDER BY l.action_at DESC, l.log_id DESC;
@@ -285,8 +287,8 @@ ORDER BY course_id;
 -- ------------------------------------------------------------
 
 -- 28. 一张表看全所有账号，再 LEFT JOIN 子类补专有属性
-SELECT a.username, a.real_name, a.role,
-       s.major, s.total_credits, t.title, t.department
+SELECT a.username, a.real_name, a.role, a.department,
+       s.major, s.total_credits, t.title
 FROM account a
 LEFT JOIN student s ON s.username = a.username
 LEFT JOIN teacher t ON t.username = a.username

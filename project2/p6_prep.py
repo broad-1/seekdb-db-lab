@@ -20,7 +20,7 @@ with db.conn() as c:
         return cur.fetchone()[0]
 
     cap_before = one("SELECT capacity FROM course WHERE course_id=2")
-    enroll2 = one("SELECT COUNT(*) FROM enrollment WHERE course_id=2 AND status='active'")
+    enroll2 = one("SELECT COUNT(*) FROM enrollment WHERE course_id=2")
     state = {
         "cap2_before": cap_before,
         "material_count": one("SELECT COUNT(*) FROM material"),
@@ -29,7 +29,7 @@ with db.conn() as c:
         "qa_count": one("SELECT COUNT(*) FROM qa_log"),
         "enroll2_active": enroll2,
         "frank_in_course2": one(
-            "SELECT COUNT(*) FROM enrollment WHERE student_id=7 AND course_id=2 AND status='active'"),
+            "SELECT COUNT(*) FROM enrollment WHERE student_id=7 AND course_id=2"),
     }
 
     up_dir = os.path.join(db.BASE_DIR, "uploads")

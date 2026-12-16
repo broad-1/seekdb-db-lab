@@ -36,7 +36,7 @@ check("退课提示出现", "已退课" in home)
 check("全部退完后已选列表为空", "你还没选任何课" in home)
 check("退掉的课回到可抢列表", home.count("选课</button>") >= 3)
 
-# 重新选一门(之前 dropped, 验证 UNIQUE 复用)
+# 重新选一门(之前退课时已物理删除, 验证重新 INSERT 不撞 UNIQUE)
 home = post(op, "/enroll/1")
 check("重新选已退过的课成功", "选课成功" in home)
 check("重选后回到已选列表", "数据库原理" in home)

@@ -127,6 +127,58 @@ def ensure_enroll_log_table():
     """)
 
 
+def _column_exists(table, column):
+    """探测某张表是否已有某个列: 查一次该列, 报错就说明还没有."""
+    try:
+        query(f"SELECT {column} FROM {table} LIMIT 1")
+        return True
+    except Exception:
+        return False
+
+
+def ensure_department_columns():
+    """旧库升级保护: 补 account.department / course.open_department 并回填学院。
+
+    学院是师生共有属性, 放在超类 account; 课程用 open_department 限定可选范围
+    (空 = 全校开放)。新库由 schema.sql 建好, 旧库在这里自动补列, 避免未重新
+    初始化时选课校验直接报错。回填只写新列, 不动任何已有业务数据。
+    """
+    if not _column_exists("account", "department"):
+        execute("ALTER TABLE account ADD COLUMN department VARCHAR(100)")
+        # 教师沿用旧 teacher.department (如果该列还在); 学生按专业映射到学院。
+        if _column_exists("teacher", "department"):
+            for uname, dept in query("SELECT username, department FROM teacher "
+                                     "WHERE department IS NOT NULL"):
+                execute("UPDATE account SET department=%s WHERE username=%s", (dept, uname))
+        for major, dept in (("计算机科学与技术", "计算机学院"), ("软件工程", "软件学院")):
+            for (uname,) in query("SELECT username FROM student WHERE major=%s", (major,)):
+                execute("UPDATE account SET department=%s "
+                        "WHERE username=%s AND department IS NULL", (dept, uname))
+    if not _column_exists("course", "open_department"):
+        execute("ALTER TABLE course ADD COLUMN open_department VARCHAR(100)")
+
+
+def department_options():
+    """可选学院列表: 取自账号表里已登记的学院, 供开课/编辑表单的下拉使用."""
+    return [r[0] for r in query(
+        "SELECT DISTINCT department FROM account "
+        "WHERE department IS NOT NULL AND department <> '' ORDER BY department")]
+
+
+def clean_open_department(raw):
+    """校验表单传来的开放学院: 返回 (值, 是否合法)。
+
+    空串表示全校开放; 非空值必须出现在已登记的学院列表里, 防止教师写入
+    一个不存在的学院名, 导致所有学生都选不了这门课。
+    """
+    val = (raw or "").strip()
+    if not val:
+        return "", True
+    if val not in department_options():
+        return val, False
+    return val, True
+
+
 # ---- Flask App ----
 app = Flask(__name__)
 app.secret_key = os.getenv("APP_SECRET_KEY", "seekdb-course-lab2025")
@@ -175,9 +227,9 @@ def is_my_course(course_id, teacher_id):
 
 
 def is_enrolled(course_id, student_id):
-    """学生是否在选该课 (active)."""
+    """学生是否在选该课 (enrollment 物理删除, 查到行即代表在选)."""
     return query("SELECT enrollment_id FROM enrollment "
-                 "WHERE student_id=%s AND course_id=%s AND status='active'",
+                 "WHERE student_id=%s AND course_id=%s",
                  (student_id, course_id), fetch="one") is not None
 
 
@@ -243,15 +295,16 @@ def home():
         # 教师: 自己教的课 + 每课选课统计 (支持按课程名筛选)
         sql = """
         SELECT c.course_id, c.name, c.capacity, c.status,
-               COUNT(e.enrollment_id) AS enrolled, c.credits
+               COUNT(e.enrollment_id) AS enrolled, c.credits, c.open_department
         FROM course c
-        LEFT JOIN enrollment e ON c.course_id = e.course_id AND e.status='active'
+        LEFT JOIN enrollment e ON c.course_id = e.course_id
         WHERE c.teacher_id = %s"""
         params = [u[0]]
         if kw:
             sql += " AND c.name LIKE %s"
             params.append(f"%{kw}%")
-        sql += " GROUP BY c.course_id, c.name, c.capacity, c.status, c.credits ORDER BY c.course_id"
+        sql += (" GROUP BY c.course_id, c.name, c.capacity, c.status, c.credits,"
+                " c.open_department ORDER BY c.course_id")
         rows = query(sql, tuple(params))
         return render_template("teacher_home.html", user=u, courses=rows, kw=kw)
     else:
@@ -260,23 +313,24 @@ def home():
         cr = request.args.get("credits", "").strip()
         enrolled = query("""
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
-               e.status AS enroll_status, c.credits, c.semester
+               c.credits, c.semester, c.open_department
         FROM enrollment e
         JOIN course c ON e.course_id = c.course_id
         JOIN account t ON c.teacher_id = t.username
-        WHERE e.student_id = %s AND c.status = 'active' AND e.status = 'active'
+        WHERE e.student_id = %s AND c.status = 'active'
         ORDER BY c.course_id
         """, (u[0],))
         sql = """
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
-               COUNT(e2.enrollment_id) AS enrolled, c.credits, c.semester
+               COUNT(e2.enrollment_id) AS enrolled, c.credits, c.semester,
+               c.open_department
         FROM course c
         JOIN account t ON c.teacher_id = t.username
-        LEFT JOIN enrollment e2 ON c.course_id = e2.course_id AND e2.status='active'
+        LEFT JOIN enrollment e2 ON c.course_id = e2.course_id
         WHERE c.status='active'
           AND c.course_id NOT IN (
               SELECT course_id FROM enrollment
-              WHERE student_id=%s AND status='active'
+              WHERE student_id=%s
           )"""
         params = [u[0]]
         if kw:
@@ -293,7 +347,8 @@ def home():
             else:
                 sql += " AND c.credits = %s"
                 params.append(credits_val)
-        sql += " GROUP BY c.course_id, c.name, c.capacity, t.real_name, c.credits, c.semester ORDER BY c.course_id"
+        sql += (" GROUP BY c.course_id, c.name, c.capacity, t.real_name, c.credits,"
+                " c.semester, c.open_department ORDER BY c.course_id")
         open_courses = query(sql, tuple(params))
         semesters = query("SELECT DISTINCT semester FROM course "
                           "WHERE status='active' ORDER BY semester")
@@ -303,7 +358,7 @@ def home():
         SELECT c.semester, COALESCE(SUM(c.credits), 0)
         FROM enrollment e
         JOIN course c ON e.course_id = c.course_id
-        WHERE e.student_id = %s AND e.status = 'active' AND c.status = 'active'
+        WHERE e.student_id = %s AND c.status = 'active'
         GROUP BY c.semester ORDER BY c.semester
         """, (u[0],))
         credit_usage = {r[0]: Decimal(str(r[1])) for r in credit_rows}
@@ -311,12 +366,17 @@ def home():
         tc = query("SELECT total_credits FROM student WHERE username=%s",
                    (u[0],), fetch="one")
         total_credits = Decimal(str(tc[0])) if tc else Decimal("0")
+        # 学生所属学院: 只用于页面提示"这门课是否对我开放", 真正的拦截在选课事务里
+        dept_row = query("SELECT department FROM account WHERE username=%s",
+                         (u[0],), fetch="one")
+        my_dept = dept_row[0] if dept_row else None
         return render_template("student_home.html", user=u,
                                enrolled=enrolled, open_courses=open_courses, kw=kw,
                                semesters=semesters, credit_opts=credit_opts,
                                credit_usage=credit_usage,
                                total_credits=total_credits,
                                credit_limit=app.config["MAX_CREDITS_PER_SEMESTER"],
+                               my_dept=my_dept,
                                sem=sem, cr=cr)
 
 
@@ -331,8 +391,8 @@ def enroll(course_id):
       1. BEGIN：显式开启事务，连接隔离级别为 READ COMMITTED；
       2. 锁学生行：保护“本学期已选学分”和“累计学分缓存 total_credits”；
       3. 锁课程行：保护课程容量；固定“学生行 → 课程行”顺序，避免死锁；
-      4. 服务端校验：课程存在且有效、是否重复选课、容量是否已满、学期学分是否超限；
-      5. 业务写入：新增选课记录，或把已退课记录恢复为 active；
+      4. 服务端校验：课程存在且有效、是否重复选课、开放学院是否匹配、容量是否已满、学期学分是否超限；
+      5. 业务写入：插入选课记录（退课为物理删除，重选即重新插入一行）；
       6. 同步写入：同一事务追加 enroll_log 快照，并更新 student.total_credits；
       7. COMMIT / ROLLBACK：全部成功才提交，任一步失败都整体回滚。
     """
@@ -366,7 +426,7 @@ def enroll(course_id):
                 #   - FOR UPDATE 让同一课程的并发选课按顺序执行，后到的事务会等待，
                 #     等前面提交后再重新统计人数，因此不会把容量挤爆。
                 cur.execute(
-                    f"SELECT name, capacity, credits, semester FROM course "
+                    f"SELECT name, capacity, credits, semester, open_department FROM course "
                     f"WHERE course_id={course_id} AND status='active' FOR UPDATE")
                 cap_row = cur.fetchone()
                 if cap_row is None:
@@ -377,27 +437,41 @@ def enroll(course_id):
                 capacity = cap_row[1]
                 course_credits = Decimal(str(cap_row[2]))
                 semester = cap_row[3]
+                open_dept = cap_row[4]
 
-                # 查该学生与该课程的历史选课行。enrollment 上有联合唯一约束
-                # UNIQUE(student_id, course_id)，所以同一门课最多只有一行：
-                #   - status='active'：已经选过，直接拒绝，避免重复占名额；
-                #   - status='dropped'：以前退过课，本次不新插入，而是复用这一行恢复状态，
-                #     这样既满足唯一约束，也能保留原来的选课记录。
+                # 查该学生是否已经选了这门课。enrollment 采用物理删除，退课即删行，
+                # 所以这里只要能查到行，就说明"当前在选"，直接拒绝，避免重复占名额。
+                # UNIQUE(student_id, course_id) 在数据库层兜底：即使并发绕过了这段
+                # 判断，同一门课也只会留下一条记录。
                 cur.execute(
-                    f"SELECT enrollment_id, status FROM enrollment "
+                    f"SELECT enrollment_id FROM enrollment "
                     f"WHERE student_id={sid} AND course_id={course_id}")
-                existing = cur.fetchone()
-                if existing is not None and existing[1] == 'active':
+                if cur.fetchone() is not None:
                     cur.execute("ROLLBACK")
                     flash("你已选过该课", "warning")
                     return redirect(url_for("home"))
+
+                # 开放学院校验：课程限定了 open_department 时，只有该学院的学生可选。
+                #   - 校验放在锁内、写入之前，不通过就回滚，不产生任何选课记录；
+                #   - 学生的学院取自超类 account.department（师生共有属性）；
+                #   - 开放范围只对新的选课生效，已经选上的学生不受课程后续调整影响。
+                if open_dept:
+                    cur.execute(
+                        f"SELECT department FROM account WHERE username='{_esc(sid)}'")
+                    stu_row = cur.fetchone()
+                    stu_dept = stu_row[0] if stu_row else None
+                    if stu_dept != open_dept:
+                        cur.execute("ROLLBACK")
+                        flash(f"选课失败：本课程仅对 {open_dept} 开放，"
+                              f"你的学院是 {stu_dept or '未填写'}", "danger")
+                        return redirect(url_for("home"))
 
                 # 容量校验必须在课程行锁之后做：此时其他选课事务无法同时基于旧人数
                 # 插入记录，所以“COUNT 当前有效人数 → 与 capacity 比较 → 写入”是一段
                 # 不会被打断的临界区。已选人数达到容量时直接回滚，不产生选课记录。
                 cur.execute(
                     f"SELECT COUNT(*) FROM enrollment "
-                    f"WHERE course_id={course_id} AND status='active'")
+                    f"WHERE course_id={course_id}")
                 current = cur.fetchone()[0]
                 if current >= capacity:
                     cur.execute("ROLLBACK")
@@ -405,15 +479,15 @@ def enroll(course_id):
                     return redirect(url_for("home"))
 
                 # 按“目标课程所在学期”统计该学生已选课程的学分，而不是统计全部学期：
-                #   - e.status='active' 和 c.status='active' 只统计仍然有效的选课与课程；
+                #   - enrollment 里只有在选记录（退课已物理删除），因此不需要再过滤状态；
+                #   - c.status='active' 只统计仍然有效的课程；
                 #   - 联表 course 是为了拿到每门课的 credits，再求和；
                 #   - 判断条件是 after_credits > limit，所以恰好等于上限时仍允许选课。
                 cur.execute(_fmt("""
                 SELECT COALESCE(SUM(c.credits), 0)
                 FROM enrollment e
                 JOIN course c ON e.course_id = c.course_id
-                WHERE e.student_id = %s AND e.status = 'active'
-                  AND c.status = 'active' AND c.semester = %s
+                WHERE e.student_id = %s AND c.status = 'active' AND c.semester = %s
                 """, (sid, semester)))
                 used_credits = Decimal(str(cur.fetchone()[0]))
                 after_credits = used_credits + course_credits
@@ -425,19 +499,11 @@ def enroll(course_id):
                           f"超过每学期 {credit_limit} 学分上限", "danger")
                     return redirect(url_for("home"))
 
-                if existing is not None:
-                    # 以前退过课：复用原 enrollment 行，把状态恢复为 active。
-                    # 不能直接 INSERT，否则会违反 UNIQUE(student_id, course_id)；
-                    # enrolled_at 刷新为本次选课时间，dropped_at 清空。
-                    cur.execute(
-                        f"UPDATE enrollment SET status='active', "
-                        f"enrolled_at=CURRENT_TIMESTAMP, dropped_at=NULL "
-                        f"WHERE enrollment_id={existing[0]}")
-                else:
-                    # 首次选课：插入一条新的选课记录，初始状态就是 active。
-                    cur.execute(
-                        f"INSERT INTO enrollment (student_id, course_id, status) "
-                        f"VALUES ({sid}, {course_id}, 'active')")
+                # 写入选课记录。退课是物理删除，重选时这里插入的是一条全新记录；
+                # 上面的存在性检查已保证不会重复插入，唯一约束再做一层兜底。
+                cur.execute(
+                    f"INSERT INTO enrollment (student_id, course_id) "
+                    f"VALUES ({sid}, {course_id})")
                 # 追加一条选课履历。这里保存课程名、学分、学期“快照”，而不是只存
                 # course_id：以后课程改名、改学分或换学期，历史履历仍然反映当时的真实值。
                 # 该 INSERT 与上面的 enrollment 写入处于同一事务，回滚时日志一起撤销，
@@ -474,17 +540,16 @@ def enroll(course_id):
 @login_required
 @role_required("student")
 def drop(course_id):
-    """学生退课核心事务：软删除选课记录，并同步扣减累计学分。
+    """学生退课核心事务：物理删除选课记录，并同步扣减累计学分。
 
     处理流程与选课保持对称：
       1. BEGIN 开启事务；
       2. 按“学生行 → 课程行”的相同顺序加锁，避免与选课事务相向等待；
-      3. 校验课程存在、该学生确实有 active 的选课记录；
-      4. 把 enrollment.status 改为 dropped，并记录退课时间 dropped_at；
+      3. 校验课程存在、该学生确实有该课的选课行；
+      4. 物理删除选课行（enrollment 只表示“当前在选”，退课即不再是选课关系）；
       5. 同一事务扣减 student.total_credits，并追加一条 action='drop' 的履历；
       6. 全部成功才 COMMIT，失败整体 ROLLBACK。
-    退课不做物理删除，因为 enrollment 需要保留“曾经选过”的关系，
-    完整选退时间线由只追加的 enroll_log 负责。
+    历史不会因为删除而丢失：完整的选退时间线由只追加的 enroll_log 承担。
     """
     sid = session["username"]
     try:
@@ -509,19 +574,20 @@ def drop(course_id):
                     flash("课程不存在", "danger")
                     return redirect(url_for("home"))
 
-                # 只有存在 active 的选课记录才允许退课：
-                # 未选过、已退过或记录不存在的请求都在这里回滚，避免重复扣学分。
+                # 必须存在选课行才允许退课：未选过或已经退过的请求都在这里回滚，
+                # 避免对没有选课记录的学生扣减学分。
                 cur.execute(
                     f"SELECT enrollment_id FROM enrollment "
-                    f"WHERE student_id={sid} AND course_id={course_id} AND status='active'")
+                    f"WHERE student_id={sid} AND course_id={course_id}")
                 if cur.fetchone() is None:
                     cur.execute("ROLLBACK")
                     flash("未选过该课", "warning")
                     return redirect(url_for("home"))
-                # 软删除：只把状态改为 dropped 并记录退课时间，不删除 enrollment 行。
-                # 这样唯一约束仍然生效，将来重选可以复用这条记录。
+                # 物理删除选课行：enrollment 只表示"当前在选"，退课后这条关系不再成立，
+                # 名额统计随之自动释放。历史由同一事务里追加的 enroll_log 承担，
+                # 删除不会丢失"曾经选过、什么时候退的"这类可追溯信息。
                 cur.execute(
-                    f"UPDATE enrollment SET status='dropped', dropped_at=CURRENT_TIMESTAMP "
+                    f"DELETE FROM enrollment "
                     f"WHERE student_id={sid} AND course_id={course_id}")
                 # 同步扣减累计学分缓存。课程学分以加锁后读到的 course_row[1] 为准；
                 # 学生行锁保证并发退课不会把 total_credits 扣成负数或重复扣减。
@@ -555,18 +621,20 @@ def enrollments():
     """学生端选课履历：从 enroll_log 还原完整的选 / 退时间线。
 
     为什么查日志表而不是只看 enrollment：
-      - enrollment 一行只表示“当前状态”，退课后重选会覆盖上一次的 dropped_at；
+      - enrollment 采用物理删除，只保存“当前在选”，退课行会被删掉；
       - enroll_log 是只追加的事件表，每次选课、退课都新增一行，并保存当时的
         课程名、学分和学期快照；
       - 因此同一门课即使“选 → 退 → 重选”多次，也能按时间倒序完整展示每条事件。
-    子查询 current_status 只是顺便带出该课程此刻的最终状态，方便页面标注。
+    子查询 current_status 用存在性判断带出该课程此刻是否仍在选，方便页面标注。
     """
     u = current_user()
     rows = query("""
     SELECT l.log_id, l.action, l.action_at, l.course_id, l.course_name,
            l.credits, l.semester,
-           (SELECT e.status FROM enrollment e
-             WHERE e.student_id = l.student_id AND e.course_id = l.course_id) AS current_status
+           CASE WHEN EXISTS (SELECT 1 FROM enrollment e
+                              WHERE e.student_id = l.student_id
+                                AND e.course_id = l.course_id)
+                THEN 'active' ELSE 'dropped' END AS current_status
     FROM enroll_log l
     WHERE l.student_id = %s
     ORDER BY l.action_at DESC, l.log_id DESC
@@ -604,7 +672,8 @@ def course_new():
       1. 课程名不能为空；
       2. 容量、学分必须能转成数字；
       3. 容量限制 1-500，学分限制 0-20，拒绝负值或异常大值；
-      4. 全部通过后以当前教师工号作为 teacher_id 插入，状态设为 active。
+      4. 开放学院为空表示全校开放，非空时必须是账号表里已登记的学院；
+      5. 全部通过后以当前教师工号作为 teacher_id 插入，状态设为 active。
     这样即使绕过前端直接提交，也不会把非法课程写进数据库。
     """
     u = current_user()
@@ -614,6 +683,8 @@ def course_new():
         capacity = request.form.get("capacity", "").strip()
         credits = request.form.get("credits", "3.0").strip()
         semester = request.form.get("semester", "").strip() or "2025-2026-1"
+        # 开放学院: 空串表示全校开放, 非空值必须是账号表里已登记的学院。
+        open_dept, dept_ok = clean_open_department(request.form.get("open_department", ""))
         if not name:
             flash("课程名称不能为空", "warning")
         else:
@@ -630,16 +701,20 @@ def course_new():
                     flash("容量需在 1-500 之间", "warning")
                 elif not (0 < credits <= 20):
                     flash("学分需在 0-20 之间", "warning")
+                elif not dept_ok:
+                    flash("开放学院不在可选范围内", "warning")
                 else:
                     # teacher_id 取自当前登录教师，而不是表单参数，
                     # 防止教师伪造成其他工号把课程挂到别人名下。
                     execute("""
-                    INSERT INTO course (name, teacher_id, capacity, credits, semester, status)
-                    VALUES (%s, %s, %s, %s, %s, 'active')
-                    """, (name, u[0], capacity, credits, semester))
+                    INSERT INTO course (name, teacher_id, capacity, credits, semester,
+                                        open_department, status)
+                    VALUES (%s, %s, %s, %s, %s, %s, 'active')
+                    """, (name, u[0], capacity, credits, semester, open_dept or None))
                     flash("课程创建成功", "success")
                     return redirect(url_for("home"))
-    return render_template("course_form.html", user=u, course=None)
+    return render_template("course_form.html", user=u, course=None,
+                           departments=department_options())
 
 
 @app.route("/courses/<int:course_id>/edit", methods=["GET", "POST"])
@@ -657,7 +732,7 @@ def course_edit(course_id):
     """
     u = current_user()
     c = query("""
-    SELECT course_id, name, capacity, credits, semester, status
+    SELECT course_id, name, capacity, credits, semester, status, open_department
     FROM course WHERE course_id=%s
     """, (course_id,), fetch="one")
     # 先区分“资源不存在”和“无权修改”：前者返回 404，后者返回 403。
@@ -673,6 +748,8 @@ def course_edit(course_id):
         credits = request.form.get("credits", "").strip()
         semester = request.form.get("semester", "").strip() or c[4]
         status = request.form.get("status", "active")
+        # 开放学院: 空串表示全校开放, 非空值必须是账号表里已登记的学院。
+        open_dept, dept_ok = clean_open_department(request.form.get("open_department", ""))
         try:
             capacity = int(capacity)
             credits = float(credits)
@@ -688,6 +765,8 @@ def course_edit(course_id):
                 flash("容量需在 1-500 之间", "warning")
             elif not (0 < credits <= 20):
                 flash("学分需在 0-20 之间", "warning")
+            elif not dept_ok:
+                flash("开放学院不在可选范围内", "warning")
             else:
                 with get_conn() as conn:
                     cur = conn.cursor()
@@ -700,10 +779,10 @@ def course_edit(course_id):
                         cur.execute(
                             f"SELECT course_id FROM course WHERE course_id={course_id} FOR UPDATE")
                         cur.fetchone()
-                        # 在锁内统计当前有效选课人数，作为容量下限。
+                        # 在锁内统计当前选课人数（物理删除，行数即人数），作为容量下限。
                         cur.execute(
                             f"SELECT COUNT(*) FROM enrollment "
-                            f"WHERE course_id={course_id} AND status='active'")
+                            f"WHERE course_id={course_id}")
                         enrolled = cur.fetchone()[0]
                         if capacity < enrolled:
                             # 缩小容量不能把已有学生挤掉，直接回滚并提示实际人数。
@@ -712,9 +791,11 @@ def course_edit(course_id):
                         else:
                             # 名称、容量、学分、学期、状态一起更新，提交后对其他事务可见。
                             cur.execute(_fmt("""
-                            UPDATE course SET name=%s, capacity=%s, credits=%s, semester=%s, status=%s
+                            UPDATE course SET name=%s, capacity=%s, credits=%s, semester=%s,
+                                              open_department=%s, status=%s
                             WHERE course_id=%s
-                            """, (name, capacity, credits, semester, status, course_id)))
+                            """, (name, capacity, credits, semester, open_dept or None,
+                                  status, course_id)))
                             cur.execute("COMMIT")
                             flash("课程信息已更新", "success")
                             return redirect(url_for("home"))
@@ -722,24 +803,44 @@ def course_edit(course_id):
                         # 更新失败整体回滚，课程保持修改前的值。
                         cur.execute("ROLLBACK")
                         raise
-    return render_template("course_form.html", user=u, course=c)
+    return render_template("course_form.html", user=u, course=c,
+                           departments=department_options())
 
 
 # ---- 课程详情 ----
 @app.route("/courses/<int:course_id>")
 @login_required
 def course_detail(course_id):
+    """课程详情页：取课程信息，并按角色决定页面能看到哪些内容。
+
+    注意：下面不是 CREATE VIEW，也不是建视图，只是一条带参数的普通 SELECT。
+    它做三件事：
+      1. 从 course 取课程基本字段，并 JOIN account 取授课教师姓名；
+      2. 用子查询判断“当前登录人是否已选这门课”，结果列别名为 enrolled；
+      3. WHERE course_id=%s 只取这一门课，fetch="one" 要求最多返回一行。
+    查询结果 course[7] 供模板显示“已选”徽标；Python 侧再算 owner / enrolled，
+    作为资料清单、私人笔记和教师名单等服务端权限判断的依据。
+    """
     u = current_user()
+    # 参数化查询：第一个 %s 是当前登录账号（子查询用它判断是否已选），
+    # 第二个 %s 是 URL 里的课程编号。query() 负责占位符替换和转义，
+    # 用户输入不会直接拼进 SQL，避免注入。
+    # 子查询 c.course_id IN (SELECT ...) 只返回真/假，表示“这门课是否在当前
+    # 学生的有效选课集合里”，不是新建视图，也不会修改任何数据。
     course = query("""
     SELECT c.course_id, c.name, c.capacity, c.credits, c.status,
            t.real_name AS teacher_name, t.username AS teacher_username,
-           c.course_id IN (SELECT course_id FROM enrollment WHERE student_id=%s AND status='active') AS enrolled
+           c.course_id IN (SELECT course_id FROM enrollment WHERE student_id=%s) AS enrolled,
+           c.open_department
     FROM course c JOIN account t ON c.teacher_id = t.username
     WHERE c.course_id = %s
     """, (u[0], course_id), fetch="one")
     if course is None:
+        # 课程不存在时返回 404，避免渲染一个没有数据的详情页。
         abort(404)
+    # owner：当前用户是教师，并且这门课确实由本人负责，才允许管理课程资料。
     owner = (u[1] == "teacher" and is_my_course(course_id, u[0]))
+    # enrolled：只有学生才计算有效选课状态；教师没有“选课”这一业务含义。
     enrolled = is_enrolled(course_id, u[0]) if u[1] == "student" else False
     # 资料可见性由“课程归属”和“有效选课”两个业务条件决定：
     #   - 授课教师 owner=True：可以查看并管理自己课程的公共资料；
@@ -793,7 +894,7 @@ def course_detail(course_id):
         ORDER BY updated_at DESC
         """, (u[0], course_id))
     note_kind = "teacher" if u[1] == "teacher" else "student"
-    enroll_count = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s AND status='active'",
+    enroll_count = query("SELECT COUNT(*) FROM enrollment WHERE course_id=%s",
                          (course_id,), fetch="one")[0]
     # 选课学生名单只给授课教师看：
     #   - owner=True 才执行这段查询，学生请求不会拿到名单数据；
@@ -804,7 +905,7 @@ def course_detail(course_id):
         roster = query("""
         SELECT a.username, a.username, a.real_name, e.enrolled_at
         FROM enrollment e JOIN account a ON e.student_id = a.username
-        WHERE e.course_id = %s AND e.status = 'active'
+        WHERE e.course_id = %s
         ORDER BY e.enrolled_at
         """, (course_id,))
     return render_template("course_detail.html", user=u, course=course,
@@ -830,7 +931,7 @@ def course_roster_api(course_id):
     rows = query("""
     SELECT a.username, a.username, a.real_name, e.enrolled_at
     FROM enrollment e JOIN account a ON e.student_id = a.username
-    WHERE e.course_id = %s AND e.status = 'active'
+    WHERE e.course_id = %s
     ORDER BY e.enrolled_at
     """, (course_id,))
     cap = query("SELECT capacity FROM course WHERE course_id=%s",
@@ -848,28 +949,47 @@ def course_roster_api(course_id):
                     "count": len(students), "students": students})
 
 
-# ============================================================
-# P3: 教学资料 (教师) + 个人笔记 (学生)
-# ============================================================
+# ---- P3: 教学资料 (教师) + 个人笔记 (学生) ----
+# 项目根目录：所有相对路径的基准，后续上传目录、模板路径都从这里拼。
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 资料文件的落盘位置（PDF / PPT / DOCX 等二进制文件）。
+# 数据库里只存相对路径 string，方便整个项目拷贝后路径仍有效。
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+# 允许上传的文件扩展名白名单：课程资料常见格式，拒绝可执行脚本和其他可被滥用的类型。
 ALLOWED_EXT = {"pdf", "doc", "docx", "txt", "md", "ppt", "pptx"}
+# 单个文件大小上限 20MB。服务端校验配合请求体 413 异常处理器，
+# 避免大文件把内存吃满或拖慢磁盘 IO。
 MAX_FILE_SIZE = 20 * 1024 * 1024
 
-# 资料 / 笔记按角色分表后, URL 里带上 kind 才能定位到唯一一张表
+# 资料 / 笔记按角色分表后，URL 里必须带上 kind（"teacher" / "student"）
+# 才能唯一定位到对应的物理表；否则 "materials/1" 无法判断是教师资料还是学生私有资料。
+# 下面两个字典就是 kind → 表名的白名单映射。
 MATERIAL_KIND_TABLE = {"teacher": "teacher_material", "student": "student_material"}
 NOTE_KIND_TABLE = {"teacher": "teacher_note", "student": "student_note"}
 
 
 def _material_table(kind):
-    """kind → 表名; 非法 kind 直接 404, 防止被拼进 SQL."""
+    """把 URL 中的 kind（"teacher" / "student"）映射到资料物理表名。
+
+    为什么用字典而不是直接字符串拼接？
+      - URL 里的 kind 可以被任意客户端修改；
+      - 这里先通过字典 get() 校验，非法值返回 None → 404，
+        这样既防止被拼进 SQL，也明确告诉用户“资源类型不存在”。
+    返回值固定是 "teacher_material" 或 "student_material" 之一。
+    """
     table = MATERIAL_KIND_TABLE.get(kind)
     if table is None:
+        # URL 段不是 teacher / student 时直接 404，而不是 500 或继续执行。
         abort(404)
     return table
 
 
 def _note_table(kind):
+    """笔记表的 kind → 表名映射，逻辑与 _material_table 完全对称。
+
+    调用方同样只期望 "teacher_note" 或 "student_note"，
+    非法值一律 404。
+    """
     table = NOTE_KIND_TABLE.get(kind)
     if table is None:
         abort(404)
@@ -877,6 +997,12 @@ def _note_table(kind):
 
 
 def _ext_of(filename):
+    """提取文件名的小写扩展名。没有扩展名时返回空串。
+
+    用 rsplit(".", 1) 而不是 split(".") 是为了正确处理
+    "a.b.tar.gz" 这类多段扩展名，只取最后一段 "gz"。
+    结果转小写是为了和 ALLOWED_EXT（全小写集合）做成员判断时统一口径。
+    """
     return filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
 
@@ -1037,7 +1163,7 @@ def material_edit(kind, material_id):
 def material_download(kind, material_id):
     """下载资料前的权限校验。
 
-    学生：必须仍在该课的有效选课关系中；如果下载的是学生私有资料，
+    学生：必须仍在该课的选课关系中；如果下载的是学生私有资料，
           还必须是上传者本人，其他人的私有资料一律 403。
     教师：只能下载自己负责课程下的资料，不能跨课程下载。
     """
@@ -1210,7 +1336,7 @@ def _rag_scope_stats(u):
     uid, role = u[0], u[1]
     if role == "student":
         enrolled = ("SELECT course_id FROM enrollment "
-                    "WHERE student_id=%s AND status='active'")
+                    "WHERE student_id=%s")
         mats = query(
             "SELECT COUNT(*) FROM teacher_material WHERE status='active' "
             "AND course_id IN (" + enrolled + ")",
@@ -1472,7 +1598,7 @@ def teacher_analytics():
 def profile():
     u = current_user()
     me = query("""
-    SELECT username, real_name, role, email, created_at
+    SELECT username, real_name, role, email, created_at, department
     FROM account WHERE username=%s
     """, (u[0],), fetch="one")
     if me[2] == "teacher":
@@ -1490,7 +1616,7 @@ def profile():
         tc = query("SELECT total_credits FROM student WHERE username=%s",
                    (u[0],), fetch="one")
         stats = {
-            "已选课程": query("SELECT COUNT(*) FROM enrollment WHERE student_id=%s AND status='active'",
+            "已选课程": query("SELECT COUNT(*) FROM enrollment WHERE student_id=%s",
                          (u[0],), fetch="one")[0],
             "累计学分": tc[0] if tc else 0,
             "我的笔记": query("SELECT COUNT(*) FROM student_note WHERE student_id=%s",
@@ -1550,6 +1676,9 @@ if __name__ == "__main__":
         # 旧库兼容: 确保 enroll_log 表存在 (新库由 schema.sql 建好, 旧库自动补建).
         ensure_enroll_log_table()
         print("[app.py] enroll_log 表就绪")
+        # 旧库兼容: 补 account.department / course.open_department 并回填学院。
+        ensure_department_columns()
+        print("[app.py] 学院字段就绪")
     except Exception as e:
         print(f"[app.py] 数据库未就绪? 请先运行 init_db.py. 错误: {e}")
         sys.exit(1)

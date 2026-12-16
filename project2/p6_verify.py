@@ -38,8 +38,8 @@ with db.conn() as c:
     mats_active = one("SELECT COUNT(*) FROM teacher_material WHERE status='active'")
     notes = one("SELECT COUNT(*) FROM note")
     qas = one("SELECT COUNT(*) FROM qa_log")
-    enroll2 = one("SELECT COUNT(*) FROM enrollment WHERE course_id=2 AND status='active'")
-    frank2 = one("SELECT COUNT(*) FROM enrollment WHERE student_id=7 AND course_id=2 AND status='active'")
+    enroll2 = one("SELECT COUNT(*) FROM enrollment WHERE course_id=2")
+    frank2 = one("SELECT COUNT(*) FROM enrollment WHERE student_id=7 AND course_id=2")
 
     up_dir = os.path.join(db.BASE_DIR, "uploads")
     ups = len(os.listdir(up_dir)) if os.path.isdir(up_dir) else 0

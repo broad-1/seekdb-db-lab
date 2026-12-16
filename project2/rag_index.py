@@ -360,10 +360,10 @@ def _perm_where(user):
     uid, role = user[0], user[1]
     if role == "student":
         # 学生范围：已选课程的教师公共资料 ∪ 自己上传的私有学习资料 ∪ 自己的私有笔记。
-        # 条件直接拼入 SQL WHERE，未授权分块不会被取回 Python 内存。
+        # enrollment 采用物理删除，"有行即在选"，因此不需要再过滤选课状态。
         return (
             f"(course_id IN (SELECT course_id FROM enrollment "
-            f"WHERE student_id='{_esc(uid)}' AND status='active') AND visibility='course') "
+            f"WHERE student_id='{_esc(uid)}') AND visibility='course') "
             f"OR (owner_id='{_esc(uid)}' AND visibility='private')"
         )
     if role == "teacher":

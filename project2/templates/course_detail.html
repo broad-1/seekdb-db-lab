@@ -22,6 +22,7 @@
       授课教师: {{ course[5] }} ({{ course[6] }}) ·
       学分: {{ course[3] }} ·
       容量: {{ course[2] }} ·
+      开放范围: {{ course[8] or '全校' }} ·
       已选: <strong>{{ enroll_count }}</strong>
       {% if course[7] %}<span class="badge bg-success ms-2">已选</span>{% endif %}
     </p>

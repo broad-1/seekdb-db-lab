@@ -100,13 +100,13 @@ print("-- 当前用户与选课 --")
 users = {r[0]: (r[0], r[1], r[2]) for r in qall("SELECT username, role, real_name FROM account ORDER BY username")}
 for u in users.values():
     print("   user", u)
-enrolls = qall("SELECT student_id, course_id, status FROM enrollment ORDER BY student_id, course_id")
+enrolls = qall("SELECT student_id, course_id FROM enrollment ORDER BY student_id, course_id")
 for e in enrolls:
     print("   enroll", e)
 
 # 找两个选课集合不同的学生
 def courses_of(sid):
-    return set(r[1] for r in enrolls if r[0] == sid and r[2] == "active")
+    return set(r[1] for r in enrolls if r[0] == sid)
 
 students = [u for u in users.values() if u[1] == "student"]
 # 选课程数不同的两个

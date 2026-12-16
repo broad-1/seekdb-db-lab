@@ -14,7 +14,9 @@
 
 > 账号建模采用教材标准的**超类-子类**映射：`account` 只放登录与公共属性，`student` / `teacher`
 > 用同主键 1:1 继承，学生的累计学分（`total_credits`）因此有合法落点，学号/工号的唯一性仍由
-> `account` 主键保证。资料与笔记也按角色拆分为 `teacher_material` / `student_material` /
+> `account` 主键保证。学院是师生共有的属性，放在超类 `account.department`；课程用
+> `course.open_department` 限定可选学生的学院范围（为空表示全校开放），选课时在事务内校验。
+> 资料与笔记也按角色拆分为 `teacher_material` / `student_material` /
 > `student_note` / `teacher_note`，可见性由"在哪张表"决定，不存在可写错的 visibility 状态列。
 
 ---

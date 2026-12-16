@@ -74,19 +74,18 @@ SELECT c.course_id, c.name, c.capacity,
        COUNT(e.enrollment_id) AS enrolled,
        c.capacity - COUNT(e.enrollment_id) AS remaining
 FROM course c
-LEFT JOIN enrollment e ON e.course_id = c.course_id AND e.status = 'active'
+LEFT JOIN enrollment e ON e.course_id = c.course_id
 WHERE c.course_id = {COURSE}
 GROUP BY c.course_id, c.name, c.capacity""", ["course_id","name","capacity","enrolled","remaining"])
-    show(f"课程 {COURSE} 的选课记录 (含已退课, 看 status / dropped_at)", f"""
-SELECT e.enrollment_id, e.student_id, u.real_name, e.status,
-       e.enrolled_at, e.dropped_at
+    show(f"课程 {COURSE} 的当前选课记录 (退课为物理删除, 历史见 enroll_log)", f"""
+SELECT e.enrollment_id, e.student_id, u.real_name, e.enrolled_at
 FROM enrollment e JOIN account u ON u.username = e.student_id
 WHERE e.course_id = {COURSE}
-ORDER BY e.enrollment_id""", ["enrollment_id","student_id","real_name","status","enrolled_at","dropped_at"])
+ORDER BY e.enrollment_id""", ["enrollment_id","student_id","real_name","enrolled_at"])
     show(f"学生 {STUDENT} 的在修课程与分学期学分", f"""
 SELECT c.semester, COUNT(*) AS courses, SUM(c.credits) AS credits
 FROM enrollment e JOIN course c ON c.course_id = e.course_id
-WHERE e.student_id = '{STUDENT}' AND e.status = 'active' AND c.status = 'active'
+WHERE e.student_id = '{STUDENT}' AND c.status = 'active'
 GROUP BY c.semester ORDER BY c.semester""", ["semester","courses","credits"])
     show(f"学生 {STUDENT} 的累计学分缓存 (student 表冗余列)", f"""
 SELECT s.username, a.real_name, s.major, s.total_credits
@@ -124,7 +123,7 @@ SELECT c.course_id, c.name, c.credits, a.real_name AS teacher, e.enrolled_at
 FROM enrollment e
 JOIN course c  ON e.course_id = c.course_id
 JOIN account a ON c.teacher_id = a.username
-WHERE e.student_id = '{STUDENT}' AND e.status = 'active'
+WHERE e.student_id = '{STUDENT}'
 ORDER BY c.course_id""", ["course_id","name","credits","teacher","enrolled_at"])
     show("③ 聚合统计: 视图 v_course_stats, 按剩余名额升序 (满员课排最前)", """
 SELECT course_id, name, teacher_id, capacity, enrolled, remaining
@@ -151,7 +150,7 @@ WHERE table_schema = 'project2' AND table_name = 'enrollment'
 ORDER BY index_name, seq_in_index""", ["index_name", "non_unique", "seq", "column"])
     show(f"EXPLAIN: 按学号查已选课程", f"""
 EXPLAIN SELECT course_id FROM enrollment
-WHERE student_id = '{STUDENT}' AND status = 'active'""", raw=True)
+WHERE student_id = '{STUDENT}'""", raw=True)
 
 
 def rag():
@@ -163,7 +162,7 @@ FROM doc_chunk GROUP BY source_type, visibility ORDER BY source_type, visibility
 SELECT
   (SELECT COUNT(*) FROM doc_chunk
     WHERE (course_id IN (SELECT course_id FROM enrollment
-                         WHERE student_id = '{STUDENT}' AND status = 'active')
+                         WHERE student_id = '{STUDENT}')
            AND visibility = 'course')
        OR (owner_id = '{STUDENT}' AND visibility = 'private')) AS visible_chunks,
   (SELECT COUNT(*) FROM doc_chunk) AS all_chunks""", ["visible_chunks","all_chunks"])
@@ -171,7 +170,7 @@ SELECT
 def check():
     show("校验 1: 已选人数超过容量的课程 (应 0 行)", """
 SELECT c.course_id, c.name, c.capacity, COUNT(e.enrollment_id) AS enrolled
-FROM course c JOIN enrollment e ON c.course_id = e.course_id AND e.status = 'active'
+FROM course c JOIN enrollment e ON c.course_id = e.course_id
 GROUP BY c.course_id, c.name, c.capacity
 HAVING COUNT(e.enrollment_id) > c.capacity""", ["course_id","name","capacity","enrolled"])
     show("校验 2: 来源已删除但仍残留的向量分块 (应 0 行)", """
@@ -190,7 +189,7 @@ FROM v_student_credits WHERE cached_total <> recomputed_total""",
     show("校验 3: 同一学期学分超过 20 的学生 (应 0 行)", """
 SELECT e.student_id, c.semester, SUM(c.credits) AS credits
 FROM enrollment e JOIN course c ON c.course_id = e.course_id
-WHERE e.status = 'active' AND c.status = 'active'
+WHERE c.status = 'active'
 GROUP BY e.student_id, c.semester
 HAVING SUM(c.credits) > 20""", ["student_id","semester","credits"])
 

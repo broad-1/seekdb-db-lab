@@ -40,6 +40,7 @@
                 <span>教师 <b>{{ c[3] }}</b></span>
                 <span>容量 <b>{{ c[2] }}</b></span>
                 <span>学期 <b>{{ c[6] }}</b></span>
+                <span>开放范围 <b>{{ c[7] or '全校' }}</b></span>
               </div>
             </div>
             <div class="record-actions">
@@ -95,6 +96,7 @@
                 <span>教师 <b>{{ c[3] }}</b></span>
                 <span>容量 <b>{{ c[2] }}</b></span>
                 <span>学期 <b>{{ c[6] }}</b></span>
+                <span>开放范围 <b>{{ c[7] or '全校' }}</b></span>
               </div>
             </div>
             <div class="record-actions">
@@ -113,7 +115,10 @@
                     data-semester="{{ c[6] }}" data-credits="{{ c[5] }}"
                     data-used="{{ used }}" data-after="{{ after }}"
                     data-credit-limit="{{ credit_limit }}"
-                    data-credit-over="{{ '1' if after > credit_limit else '0' }}">
+                    data-credit-over="{{ '1' if after > credit_limit else '0' }}"
+                    data-open-dept="{{ c[7] or '' }}"
+                    data-my-dept="{{ my_dept or '' }}"
+                    data-dept-blocked="{{ '1' if c[7] and c[7] != my_dept else '0' }}">
                 <button class="btn-line">选课</button>
               </form>
               {% if c[4] >= c[2] %}
@@ -188,7 +193,7 @@
   var flashAlert = document.querySelector('.flash-wrap .alert');
   if (flashAlert) {
     var flashText = flashAlert.textContent.trim();
-    if (/(已满|已选过|选课失败|课程不存在)/.test(flashText)) {
+    if (/(已满|已选过|选课失败|课程不存在|学院)/.test(flashText)) {
       titleEl.textContent = '选课失败';
       bodyEl.innerHTML = '';
       bodyEl.appendChild(line(flashText));
@@ -228,10 +233,20 @@
       var after = form.dataset.after;
       var creditLimit = form.dataset.creditLimit;
       var creditOver = form.dataset.creditOver === '1';
+      var openDept = form.dataset.openDept;
+      var myDept = form.dataset.myDept;
+      var deptBlocked = form.dataset.deptBlocked === '1';
       pending = form;
       bodyEl.innerHTML = '';
 
-      if (full) {
+      if (deptBlocked) {
+        titleEl.textContent = '选课失败';
+        bodyEl.appendChild(line('《' + name + '》仅对 ' + openDept + ' 开放，',
+          '你的学院是 ' + (myDept || '未填写') + '，选课失败'));
+        bodyEl.appendChild(line('请联系授课教师，或选择其他课程。'));
+        okBtn.style.display = 'none';
+        cancelBtn.textContent = '知道了';
+      } else if (full) {
         titleEl.textContent = '选课失败';
         bodyEl.appendChild(line('《' + name + '》已满（' + enrolled + '/' + cap + '），', '人满，选课失败'));
         bodyEl.appendChild(line('可以退选其他课程后再试，或联系授课教师。'));

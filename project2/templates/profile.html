@@ -17,6 +17,8 @@
           <span class="text-muted">角色</span>
           <span>{{ '教师' if me[2] == 'teacher' else '学生' }}</span></li>
         <li class="list-group-item d-flex justify-content-between">
+          <span class="text-muted">学院</span><span>{{ me[5] or '未填写' }}</span></li>
+        <li class="list-group-item d-flex justify-content-between">
           <span class="text-muted">邮箱</span><span>{{ me[3] or '未填写' }}</span></li>
         <li class="list-group-item d-flex justify-content-between">
           <span class="text-muted">注册时间</span><span>{{ me[4] }}</span></li>

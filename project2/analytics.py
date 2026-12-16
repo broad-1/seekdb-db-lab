@@ -78,7 +78,7 @@ def teacher_dashboard(tid):
     course_rows = _qall(f"""
         SELECT c.course_id, c.name, c.capacity, c.semester, c.credits,
                (SELECT COUNT(*) FROM enrollment e
-                 WHERE e.course_id = c.course_id AND e.status='active') AS enrolled,
+                 WHERE e.course_id = c.course_id) AS enrolled,
                (SELECT COUNT(*) FROM teacher_material m
                  WHERE m.course_id = c.course_id AND m.status='active') AS materials
         FROM course c

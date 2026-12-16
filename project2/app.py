@@ -45,14 +45,17 @@ def _esc(s: str) -> str:
 
 def _fmt(sql: str, params: tuple) -> str:
     """把 %s 占位符按顺序替换为带引号字符串或裸数字.
-    约定: %s 替换, 字符串自动加单引号, 数字直接输出."""
+    约定: %s 替换, None 输出 NULL, 字符串自动加单引号, 数字直接输出."""
     result = []
     i = 0
     p = 0
     while i < len(sql):
         if sql[i:i+2] == "%s":
             val = params[p]
-            if isinstance(val, str):
+            if val is None:
+                # str(None) 会得到 'None', 被数据库当成列名报错, 必须输出 SQL 的 NULL
+                result.append("NULL")
+            elif isinstance(val, str):
                 result.append(f"'{_esc(val)}'")
             else:
                 result.append(str(val))
@@ -726,9 +729,10 @@ def course_edit(course_id):
     处理流程：
       1. 先按主键查课程：不存在返回 404，非本人课程返回 403；
       2. GET 直接渲染表单；POST 先校验名称、状态、容量、学分；
-      3. 在事务中锁课程行，与选课事务互斥，再统计当前已选人数；
+      3. 在事务中按"学生行 → 课程行"顺序加锁，与选课/退课事务互斥，再统计当前已选人数；
       4. 容量不能小于已选人数，否则回滚并提示；
-      5. 校验全部通过才 UPDATE，提交后返回首页。
+      5. 校验全部通过才 UPDATE；学分有变化时，同一事务内把差值同步到已选学生的
+         total_credits 缓存，保证退课按当前学分扣减时不会扣错或扣成负数。
     """
     u = current_user()
     c = query("""
@@ -772,19 +776,30 @@ def course_edit(course_id):
                     cur = conn.cursor()
                     cur.execute("BEGIN")
                     try:
-                        # 锁课程行, 与选课事务互斥: 防止"教师缩容量"和"学生选课"交错,
-                        # 导致 capacity 被改到小于当前已选人数.
-                        # 锁的顺序与选课事务一致（学生行 → 课程行中的课程行部分），
-                        # 这样两边不会反向等待。
+                        # 改学分时要同步已选学生的 total_credits 缓存, 所以也要锁学生行。
+                        # 加锁顺序与选课/退课一致: 先学生行, 再课程行, 避免相向等待死锁。
+                        # 1) 先锁当前选了这门课的学生行;
                         cur.execute(
-                            f"SELECT course_id FROM course WHERE course_id={course_id} FOR UPDATE")
-                        cur.fetchone()
-                        # 在锁内统计当前选课人数（物理删除，行数即人数），作为容量下限。
+                            f"SELECT username FROM student WHERE username IN "
+                            f"(SELECT student_id FROM enrollment WHERE course_id={course_id}) "
+                            f"ORDER BY username FOR UPDATE")
+                        locked = {r[0] for r in cur.fetchall()}
+                        # 2) 再锁课程行, 与选课事务互斥: 防止"教师缩容量/改学分"和
+                        #    "学生选课"交错; 同时读出修改前的学分。
                         cur.execute(
-                            f"SELECT COUNT(*) FROM enrollment "
-                            f"WHERE course_id={course_id}")
-                        enrolled = cur.fetchone()[0]
-                        if capacity < enrolled:
+                            f"SELECT credits FROM course WHERE course_id={course_id} FOR UPDATE")
+                        old_credits = Decimal(str(cur.fetchone()[0]))
+                        # 3) 在锁内取当前选课名单（物理删除，行数即人数）。
+                        cur.execute(
+                            f"SELECT student_id FROM enrollment WHERE course_id={course_id}")
+                        current = {r[0] for r in cur.fetchall()}
+                        enrolled = len(current)
+                        if current - locked:
+                            # 第 1 步与第 2 步之间有新学生选上了这门课, 他的学生行没被锁住,
+                            # 直接改他的学分缓存可能与他的选课事务相向等待, 回滚让教师重试。
+                            cur.execute("ROLLBACK")
+                            flash("选课名单刚刚发生变化，请重新提交", "warning")
+                        elif capacity < enrolled:
                             # 缩小容量不能把已有学生挤掉，直接回滚并提示实际人数。
                             cur.execute("ROLLBACK")
                             flash(f"容量不能小于当前已选人数（{enrolled} 人）", "warning")
@@ -796,6 +811,18 @@ def course_edit(course_id):
                             WHERE course_id=%s
                             """, (name, capacity, credits, semester, open_dept or None,
                                   status, course_id)))
+                            # 学分变化时, 把差值同步到所有已选学生的累计学分缓存。
+                            # 差值按数据库实际存下的值算 (DECIMAL(3,1) 会四舍五入表单输入),
+                            # 这样退课时按"当前学分"扣减才与当初累加的值一致,
+                            # 不会把 total_credits 扣成负数而触发 CHECK 导致退不了课。
+                            cur.execute(
+                                f"SELECT credits FROM course WHERE course_id={course_id}")
+                            delta = Decimal(str(cur.fetchone()[0])) - old_credits
+                            if delta != 0 and enrolled:
+                                cur.execute(
+                                    f"UPDATE student SET total_credits = total_credits + ({delta}) "
+                                    f"WHERE username IN (SELECT student_id FROM enrollment "
+                                    f"WHERE course_id={course_id})")
                             cur.execute("COMMIT")
                             flash("课程信息已更新", "success")
                             return redirect(url_for("home"))

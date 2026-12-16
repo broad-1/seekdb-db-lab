@@ -210,10 +210,10 @@ body.focus .qa{padding-bottom:20px}
         <p>三个视图：<code>v_course_stats</code>（课程容量与选课人数统计）、<code>v_material_stats</code>（教师资料分类统计）、<code>v_student_credits</code>（累计学分缓存对账）。</p>
         <h3>代码定位</h3>
         <div class="jump">
-          <a href="project2/app.py#L289-L382" target="_blank" rel="noopener">app.py · home 首页与课程筛选</a>
-          <a href="project2/app.py#L384-L538" target="_blank" rel="noopener">app.py · enroll 选课</a>
-          <a href="project2/app.py#L1017-L1095" target="_blank" rel="noopener">app.py · material_upload 上传资料</a>
-          <a href="project2/app.py#L1395-L1507" target="_blank" rel="noopener">app.py · ask 问答</a>
+          <a href="project2/app.py#L292-L385" target="_blank" rel="noopener">app.py · home 首页与课程筛选</a>
+          <a href="project2/app.py#L387-L541" target="_blank" rel="noopener">app.py · enroll 选课</a>
+          <a href="project2/app.py#L1044-L1122" target="_blank" rel="noopener">app.py · material_upload 上传资料</a>
+          <a href="project2/app.py#L1422-L1534" target="_blank" rel="noopener">app.py · ask 问答</a>
           <a href="project2/schema.sql" target="_blank" rel="noopener">schema.sql · 全部建表语句</a>
         </div>
         <h3>追问预案</h3>
@@ -344,9 +344,9 @@ body.focus .qa{padding-bottom:20px}
         <p>两个容易混的维度：<strong>每学期 20 学分上限</strong>是按目标学期实时汇总校验的；<strong>累计学分</strong>是学生表里的缓存列，只做展示和统计，两者不能互相替代。上限值可以用环境变量调整，不用改代码。</p>
         <h3>代码定位</h3>
         <div class="jump">
-          <a href="project2/app.py#L384-L538" target="_blank" rel="noopener">app.py · enroll 选课事务全文</a>
-          <a href="project2/app.py#L409-L501" target="_blank" rel="noopener">app.py · 行锁顺序与业务校验</a>
-          <a href="project2/app.py#L502-L524" target="_blank" rel="noopener">app.py · 写入、履历、学分缓存</a>
+          <a href="project2/app.py#L387-L541" target="_blank" rel="noopener">app.py · enroll 选课事务全文</a>
+          <a href="project2/app.py#L412-L504" target="_blank" rel="noopener">app.py · 行锁顺序与业务校验</a>
+          <a href="project2/app.py#L505-L527" target="_blank" rel="noopener">app.py · 写入、履历、学分缓存</a>
           <a href="project2/db.py#L76-L93" target="_blank" rel="noopener">db.py · 连接与隔离级别</a>
           <a href="project2/schema.sql#L109-L126" target="_blank" rel="noopener">schema.sql · 选课表唯一约束</a>
         </div>
@@ -396,10 +396,10 @@ body.focus .qa{padding-bottom:20px}
         <p>退课事务里三件事同生共死：删除选课行、扣减累计学分、追加退课履历。任何一步失败整体回滚，不会出现"学分扣了但课还在"或"履历多了一条但课没退"。</p>
         <h3>代码定位</h3>
         <div class="jump">
-          <a href="project2/app.py#L539-L616" target="_blank" rel="noopener">app.py · drop 退课事务</a>
-          <a href="project2/app.py#L586-L594" target="_blank" rel="noopener">app.py · 物理删除选课行</a>
-          <a href="project2/app.py#L596-L604" target="_blank" rel="noopener">app.py · 退课履历与学分扣减</a>
-          <a href="project2/app.py#L617-L663" target="_blank" rel="noopener">app.py · enrollments 选课履历页</a>
+          <a href="project2/app.py#L542-L619" target="_blank" rel="noopener">app.py · drop 退课事务</a>
+          <a href="project2/app.py#L589-L597" target="_blank" rel="noopener">app.py · 物理删除选课行</a>
+          <a href="project2/app.py#L599-L607" target="_blank" rel="noopener">app.py · 退课履历与学分扣减</a>
+          <a href="project2/app.py#L620-L666" target="_blank" rel="noopener">app.py · enrollments 选课履历页</a>
           <a href="project2/schema.sql#L105-L127" target="_blank" rel="noopener">schema.sql · 选课表定义</a>
           <a href="project2/schema.sql#L129-L152" target="_blank" rel="noopener">schema.sql · 履历表定义</a>
         </div>
@@ -451,9 +451,9 @@ OR (owner_id = '本人学号' AND visibility = 'private')</code></pre>
         <div class="jump">
           <a href="project2/rag_index.py#L351-L376" target="_blank" rel="noopener">rag_index.py · 检索权限 WHERE</a>
           <a href="project2/rag_index.py#L379-L400" target="_blank" rel="noopener">rag_index.py · 来源存活校验</a>
-          <a href="project2/app.py#L192-L235" target="_blank" rel="noopener">app.py · 登录/角色/归属校验</a>
-          <a href="project2/app.py#L41-L64" target="_blank" rel="noopener">app.py · 转义与格式化函数</a>
-          <a href="project2/app.py#L1334-L1394" target="_blank" rel="noopener">app.py · 检索审计统计</a>
+          <a href="project2/app.py#L195-L238" target="_blank" rel="noopener">app.py · 登录/角色/归属校验</a>
+          <a href="project2/app.py#L41-L67" target="_blank" rel="noopener">app.py · 转义与格式化函数</a>
+          <a href="project2/app.py#L1361-L1421" target="_blank" rel="noopener">app.py · 检索审计统计</a>
         </div>
         <h3>追问预案</h3>
         <ul class="follow">
@@ -493,7 +493,7 @@ OR (owner_id = '本人学号' AND visibility = 'private')</code></pre>
           <a href="project2/schema.sql#L328-L348" target="_blank" rel="noopener">schema.sql · 引用表定义</a>
           <a href="project2/rag_index.py#L379-L400" target="_blank" rel="noopener">rag_index.py · 存活校验</a>
           <a href="project2/rag_index.py#L310-L347" target="_blank" rel="noopener">rag_index.py · 重建并清理孤儿</a>
-          <a href="project2/app.py#L1475-L1486" target="_blank" rel="noopener">app.py · 引用落库</a>
+          <a href="project2/app.py#L1502-L1513" target="_blank" rel="noopener">app.py · 引用落库</a>
         </div>
         <h3>追问预案</h3>
         <ul class="follow">
@@ -545,8 +545,8 @@ GROUP BY s.username, a.real_name, s.total_credits;</code></pre>
           <a href="project2/schema.sql#L382-L392" target="_blank" rel="noopener">schema.sql · 学分对账视图</a>
           <a href="project2/schema.sql#L395-L409" target="_blank" rel="noopener">schema.sql · 索引设计说明</a>
           <a href="project2/schema.sql#L354-L381" target="_blank" rel="noopener">schema.sql · 两个统计视图</a>
-          <a href="project2/app.py#L486-L500" target="_blank" rel="noopener">app.py · 学期学分上限校验</a>
-          <a href="project2/app.py#L520-L522" target="_blank" rel="noopener">app.py · 累计学分缓存维护</a>
+          <a href="project2/app.py#L489-L503" target="_blank" rel="noopener">app.py · 学期学分上限校验</a>
+          <a href="project2/app.py#L523-L525" target="_blank" rel="noopener">app.py · 累计学分缓存维护</a>
         </div>
         <h3>追问预案</h3>
         <ul class="follow">
@@ -588,8 +588,8 @@ GROUP BY s.username, a.real_name, s.total_credits;</code></pre>
           <a href="project2/rag_index.py#L91-L106" target="_blank" rel="noopener">rag_index.py · 切块函数</a>
           <a href="project2/rag_index.py#L191-L236" target="_blank" rel="noopener">rag_index.py · 分块与词项写入</a>
           <a href="project2/rag_index.py#L239-L306" target="_blank" rel="noopener">rag_index.py · 删除与重建</a>
-          <a href="project2/app.py#L1017-L1095" target="_blank" rel="noopener">app.py · 上传资料并写分块</a>
-          <a href="project2/app.py#L1097-L1167" target="_blank" rel="noopener">app.py · 删除与编辑资料</a>
+          <a href="project2/app.py#L1044-L1122" target="_blank" rel="noopener">app.py · 上传资料并写分块</a>
+          <a href="project2/app.py#L1124-L1194" target="_blank" rel="noopener">app.py · 删除与编辑资料</a>
         </div>
         <h3>追问预案</h3>
         <ul class="follow">
@@ -698,8 +698,8 @@ GROUP BY s.username, a.real_name, s.total_credits;</code></pre>
         <div class="jump">
           <a href="project2/db.py#L45-L73" target="_blank" rel="noopener">db.py · 实例打开 / 关闭 / 终止信号</a>
           <a href="project2/db.py#L76-L93" target="_blank" rel="noopener">db.py · 每请求连接与隔离级别</a>
-          <a href="project2/app.py#L384-L538" target="_blank" rel="noopener">app.py · 选课事务（含逐步回滚）</a>
-          <a href="project2/app.py#L723-L812" target="_blank" rel="noopener">app.py · 编辑课程事务与回滚</a>
+          <a href="project2/app.py#L387-L541" target="_blank" rel="noopener">app.py · 选课事务（含逐步回滚）</a>
+          <a href="project2/app.py#L726-L839" target="_blank" rel="noopener">app.py · 编辑课程事务与回滚</a>
           <a href="project2/README.md#L210" target="_blank" rel="noopener">README.md · 恢复机制归属说明</a>
         </div>
         <h3>追问预案</h3>

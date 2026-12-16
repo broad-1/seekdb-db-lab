@@ -306,7 +306,7 @@ details .details-body{padding:0 15px 15px;border-top:1px solid var(--rule)}
       <tr><td>D3</td><td>至少 3 张关联业务表，自写建表 SQL</td><td>身份 3 表 + 课程 + 选课 + 履历，实际 14 张表；DDL 手写并带注释</td><td>schema.sql L42–L149</td></tr>
       <tr><td>D4</td><td>增删改查 + 多表 JOIN + 聚合统计</td><td>全部业务路由覆盖 CRUD；三表 JOIN；GROUP BY 容量统计与三个视图</td><td>app.py · queries.sql</td></tr>
       <tr><td>D5</td><td>按查询场景设计索引并说明作用</td><td>14 个显式索引，逐条对应“谁会查、查什么、为什么这样排”</td><td>schema.sql L393–L405</td></tr>
-      <tr><td>D6</td><td>多步骤业务用事务，展示一致性场景</td><td>选课/退课/改容量/问答落库四处事务；行锁 + 回滚 + 对账视图</td><td>app.py L324–L547</td></tr>
+      <tr><td>D6</td><td>多步骤业务用事务，展示一致性场景</td><td>选课/退课/改容量/问答落库四处事务；行锁 + 回滚 + 对账视图</td><td>app.py L387–L619</td></tr>
     </tbody>
   </table></div>
 
@@ -317,9 +317,9 @@ details .details-body{padding:0 15px 15px;border-top:1px solid var(--rule)}
       <tr><td>A1</td><td>真实可操作的业务流程</td><td>建课 → 上传 → 选课 → 资料/笔记 → 问答 → 学情分析，每步都写库</td><td>app.py 路由 + 页面</td></tr>
       <tr><td>A2</td><td>可交互界面（B/S 或 C/S）</td><td>Flask + Jinja 的 B/S 界面，25 条路由，桌面与手机均可操作</td><td>templates/ · app.py</td></tr>
       <tr><td>A3</td><td>测试数据与可重复运行方法</td><td>seed.sql 固定数据；init_db → 重建索引 → 启动三步；另有一键脚本</td><td>seed.sql · README.md</td></tr>
-      <tr><td>A4</td><td>身份与权限管理，至少两类角色</td><td>教师 / 学生，服务端装饰器 + 归属查询 + 数据库约束三层</td><td>app.py L140–L181</td></tr>
+      <tr><td>A4</td><td>身份与权限管理，至少两类角色</td><td>教师 / 学生，服务端装饰器 + 归属查询 + 数据库约束三层</td><td>app.py L195–L238</td></tr>
       <tr><td>A5</td><td>异常处理并保证数据库状态正确</td><td>非法输入、重复、越权、满员、404、413 均提示且不写脏数据</td><td>app.py 异常处理 + p6 用例</td></tr>
-      <tr><td>A6</td><td>关键检查必须在服务端/数据库层</td><td>前端只隐藏入口；绕过前端直接 POST 仍被 403 或事务回滚</td><td>app.py L140–L159、L926–L1003</td></tr>
+      <tr><td>A6</td><td>关键检查必须在服务端/数据库层</td><td>前端只隐藏入口；绕过前端直接 POST 仍被 403 或事务回滚</td><td>app.py L195–L215、L840–L978</td></tr>
     </tbody>
   </table></div>
 
@@ -667,7 +667,7 @@ ORDER BY enrolled DESC;</code></pre>
       <div class="code-jump"><b>证据位置</b>
         <a href="project2/queries.sql#L15-L54" target="_blank" rel="noopener">queries.sql · JOIN 与聚合</a>
         <a href="project2/schema.sql#L350-L388" target="_blank" rel="noopener">schema.sql · 三个视图</a>
-        <a href="project2/app.py#L289-L382" target="_blank" rel="noopener">app.py · 首页条件查询</a>
+        <a href="project2/app.py#L292-L385" target="_blank" rel="noopener">app.py · 首页条件查询</a>
       </div>
     </div>
   </article>
@@ -748,8 +748,8 @@ ORDER BY enrolled DESC;</code></pre>
 
       <div class="say"><p>选课是我用来讲事务的核心场景：开始事务后先锁学生行，再锁课程行，顺序固定，避免和退课互相等待；然后在锁内校验课程是否有效、是否重复、人数是否满、学期学分是否超限；通过后写选课记录、追加履历、更新累计学分，三处必须在同一个事务里提交。任何一步失败都整体回滚，不会出现名额占了但记录没写，或者课选上了学分没加。退课是对称的，另外改容量和问答落库也都是同事务。一致性我用学分对账视图和三条零行校验来证明。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L384-L538" target="_blank" rel="noopener">app.py · enroll 选课事务</a>
-        <a href="project2/app.py#L539-L616" target="_blank" rel="noopener">app.py · drop 退课事务</a>
+        <a href="project2/app.py#L387-L541" target="_blank" rel="noopener">app.py · enroll 选课事务</a>
+        <a href="project2/app.py#L542-L619" target="_blank" rel="noopener">app.py · drop 退课事务</a>
         <a href="project2/queries.sql#L140-L164" target="_blank" rel="noopener">queries.sql · 一致性校验</a>
         <a href="project2/db.py#L30-L39" target="_blank" rel="noopener">db.py · READ COMMITTED</a>
       </div>
@@ -808,10 +808,10 @@ ORDER BY enrolled DESC;</code></pre>
 
       <div class="say"><p>这条业务主线是真的在操作数据库：教师建课会插 course，上传资料会插资料表并同步建检索分块；学生选课会在一个事务里写选课记录、追加履历、更新累计学分；写笔记会同时进笔记表，并进入自己的问答范围；提问会把问题和引用写进问答日志。现场只要看人数从 N 变 N+1、履历多一条、引用能点回原文，就能证明不是静态展示，也不是独立脚本。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L665-L710" target="_blank" rel="noopener">app.py · 建课</a>
-        <a href="project2/app.py#L1011-L1088" target="_blank" rel="noopener">app.py · 上传与建索引</a>
-        <a href="project2/app.py#L384-L538" target="_blank" rel="noopener">app.py · 选课事务</a>
-        <a href="project2/app.py#L1389-L1500" target="_blank" rel="noopener">app.py · 问答</a>
+        <a href="project2/app.py#L668-L713" target="_blank" rel="noopener">app.py · 建课</a>
+        <a href="project2/app.py#L1038-L1115" target="_blank" rel="noopener">app.py · 上传与建索引</a>
+        <a href="project2/app.py#L387-L541" target="_blank" rel="noopener">app.py · 选课事务</a>
+        <a href="project2/app.py#L1416-L1527" target="_blank" rel="noopener">app.py · 问答</a>
       </div>
     </div>
   </article>
@@ -847,7 +847,7 @@ ORDER BY enrolled DESC;</code></pre>
         <a href="project2/templates/base.html" target="_blank" rel="noopener">templates/base.html · 全站骨架</a>
         <a href="project2/templates/student_home.html" target="_blank" rel="noopener">templates/student_home.html · 学生首页</a>
         <a href="project2/templates/ask.html" target="_blank" rel="noopener">templates/ask.html · 问答页</a>
-        <a href="project2/app.py#L920-L951" target="_blank" rel="noopener">app.py · 名单 JSON 接口</a>
+        <a href="project2/app.py#L947-L978" target="_blank" rel="noopener">app.py · 名单 JSON 接口</a>
       </div>
     </div>
   </article>
@@ -939,9 +939,9 @@ python app.py              # 启动 Web 服务，浏览器打开 http://localhos
 
       <div class="say"><p>系统有教师和学生两类真实角色，权限不是靠前端隐藏按钮。第一层看登录态，没登录直接跳登录页；第二层看角色和归属，学生调教师接口直接 403，教师改别人的课也是 403，资料还要验证上传者是不是本人；第三层是数据层，查询本身带归属条件，检索把权限写进 SQL，数据库再用唯一约束和 CHECK 兜底。资源不存在给 404，存在但无权给 403，不会混。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L192-L236" target="_blank" rel="noopener">app.py · 装饰器与归属判断</a>
-        <a href="project2/app.py#L1091-L1124" target="_blank" rel="noopener">app.py · 资料删除三重校验</a>
-        <a href="project2/app.py#L1163-L1190" target="_blank" rel="noopener">app.py · 下载权限</a>
+        <a href="project2/app.py#L195-L239" target="_blank" rel="noopener">app.py · 装饰器与归属判断</a>
+        <a href="project2/app.py#L1118-L1151" target="_blank" rel="noopener">app.py · 资料删除三重校验</a>
+        <a href="project2/app.py#L1190-L1217" target="_blank" rel="noopener">app.py · 下载权限</a>
         <a href="project2/需求分析与数据库设计.md#L45-L63" target="_blank" rel="noopener">需求文档 · 权限矩阵</a>
       </div>
     </div>
@@ -980,8 +980,8 @@ python app.py              # 启动 Web 服务，浏览器打开 http://localhos
 
       <div class="say"><p>异常处理分两类：业务错误给明确提示，比如账号密码错、重复选课、课程满员、学分超限、文件类型或大小不合规；协议错误用统一的 403、404、413、500 页面。关键不是提示文案，而是提示之后数据必须正确：满员和超学分都会回滚，人数和学分不变；上传失败不会留下孤儿文件；空问题不会写问答日志；越权删除只返回 403，资料状态不变。这些都有 HTTP 用例和数据断言。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L1648-L1666" target="_blank" rel="noopener">app.py · 403 / 404 / 413 / 500</a>
-        <a href="project2/app.py#L1011-L1088" target="_blank" rel="noopener">app.py · 上传校验与文件清理</a>
+        <a href="project2/app.py#L1675-L1693" target="_blank" rel="noopener">app.py · 403 / 404 / 413 / 500</a>
+        <a href="project2/app.py#L1038-L1115" target="_blank" rel="noopener">app.py · 上传校验与文件清理</a>
         <a href="project2/p6_exception_test.sh" target="_blank" rel="noopener">p6_exception_test.sh · 17 个用例</a>
         <a href="project2/p6_verify.py" target="_blank" rel="noopener">p6_verify.py · 数据断言</a>
       </div>
@@ -1024,9 +1024,9 @@ else:
 
       <div class="say"><p>前端只做体验，按钮隐藏不等于权限。真正的判断在服务端：装饰器先查 session 里的角色，再查课程归属或有效选课；上传时落教师表还是学生表由服务端决定，客户端改表单参数也换不了表；容量和学期学分都在事务里重新统计，不满足就回滚。最后数据库还有唯一约束、CHECK 和外键兜底，所以绕过前端直接发请求也写不进脏数据。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L203-L212" target="_blank" rel="noopener">app.py · role_required</a>
-        <a href="project2/app.py#L1022-L1034" target="_blank" rel="noopener">app.py · 上传落表判定</a>
-        <a href="project2/app.py#L483-L501" target="_blank" rel="noopener">app.py · 事务内容量与学分校验</a>
+        <a href="project2/app.py#L206-L215" target="_blank" rel="noopener">app.py · role_required</a>
+        <a href="project2/app.py#L1049-L1061" target="_blank" rel="noopener">app.py · 上传落表判定</a>
+        <a href="project2/app.py#L486-L504" target="_blank" rel="noopener">app.py · 事务内容量与学分校验</a>
         <a href="project2/schema.sql#L105-L122" target="_blank" rel="noopener">schema.sql · UNIQUE 约束</a>
       </div>
     </div>
@@ -1120,7 +1120,7 @@ else:
       <div class="code-jump"><b>证据位置</b>
         <a href="project2/schema.sql#L267-L287" target="_blank" rel="noopener">schema.sql · doc_chunk 定位字段</a>
         <a href="project2/schema.sql#L328-L344" target="_blank" rel="noopener">schema.sql · qa_citation</a>
-        <a href="project2/app.py#L1298-L1331" target="_blank" rel="noopener">app.py · 来源标题与所属课程</a>
+        <a href="project2/app.py#L1325-L1358" target="_blank" rel="noopener">app.py · 来源标题与所属课程</a>
         <a href="project2/analytics.py#L74-L167" target="_blank" rel="noopener">analytics.py · 学情聚合</a>
       </div>
     </div>
@@ -1156,10 +1156,10 @@ else:
 
       <div class="say"><p>检索结果不是只给一段相似文本。每条引用都会显示资料标题、来源类型、所属课程、片段序号、检索得分，还有片段正文和“查看原文”入口。页面顶部还会显示权限审计：当前用户能检索到多少个片段，同一批课程里有多少条他人私有笔记和片段被排除。这样老师能直接看到结果的业务归属和权限边界，而不是只能相信模型的回答。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L1424-L1446" target="_blank" rel="noopener">app.py · 引用上下文组装</a>
-        <a href="project2/app.py#L1334-L1387" target="_blank" rel="noopener">app.py · 权限审计统计</a>
+        <a href="project2/app.py#L1451-L1473" target="_blank" rel="noopener">app.py · 引用上下文组装</a>
+        <a href="project2/app.py#L1361-L1414" target="_blank" rel="noopener">app.py · 权限审计统计</a>
         <a href="project2/templates/ask.html#L88-L116" target="_blank" rel="noopener">ask.html · 引用卡</a>
-        <a href="project2/app.py#L1502-L1529" target="_blank" rel="noopener">app.py · 原文片段页</a>
+        <a href="project2/app.py#L1529-L1556" target="_blank" rel="noopener">app.py · 原文片段页</a>
       </div>
     </div>
   </article>
@@ -1190,8 +1190,8 @@ else:
 
       <div class="say"><p>索引是跟着业务数据走的：上传资料会立即切块建向量和倒排词项；改标题会重建这份资料的分块；删除资料会同时删掉分块和词项；笔记增改删也一样。除了同步维护，检索 SQL 里还有来源存活校验，资料软删除后即使分块还在也查不出来；全量重建会清理孤儿分块。所以不会出现已经删掉的内容继续被引用。</p></div>
       <div class="code-jump"><b>证据位置</b>
-        <a href="project2/app.py#L1085-L1088" target="_blank" rel="noopener">app.py · 上传即建索引</a>
-        <a href="project2/app.py#L1118-L1124" target="_blank" rel="noopener">app.py · 删除清分块</a>
+        <a href="project2/app.py#L1112-L1115" target="_blank" rel="noopener">app.py · 上传即建索引</a>
+        <a href="project2/app.py#L1145-L1151" target="_blank" rel="noopener">app.py · 删除清分块</a>
         <a href="project2/rag_index.py#L239-L307" target="_blank" rel="noopener">rag_index.py · 删除与重建</a>
         <a href="project2/rag_index.py#L379-L400" target="_blank" rel="noopener">rag_index.py · 来源存活校验</a>
       </div>
@@ -1225,7 +1225,7 @@ LIMIT 5;</code></pre>
       <div class="code-jump"><b>证据位置</b>
         <a href="project2/rag_index.py#L351-L376" target="_blank" rel="noopener">rag_index.py · 权限 WHERE</a>
         <a href="project2/rag_index.py#L414-L436" target="_blank" rel="noopener">rag_index.py · 向量 SQL</a>
-        <a href="project2/app.py#L1361-L1387" target="_blank" rel="noopener">app.py · 被排除数据统计</a>
+        <a href="project2/app.py#L1388-L1414" target="_blank" rel="noopener">app.py · 被排除数据统计</a>
         <a href="project2/eval_results.md" target="_blank" rel="noopener">eval_results.md · 越权条数</a>
       </div>
     </div>
@@ -1298,7 +1298,7 @@ LIMIT 5;</code></pre>
   </details>
   <details class="qa-item">
     <summary>选课事务怎么防止课程被超选？行锁会不会死锁？</summary>
-    <div class="details-body"><p><b>结论：</b>锁课程行后在锁内重新计数，再做容量判断与写入。<b>理由：</b>并发的第二个事务会等待课程行锁，等前一个提交后重新统计人数，因此不会基于旧人数插入。选课与退课统一按“学生行 → 课程行”的顺序加锁，属于有序加锁的死锁预防；显式锁在事务前段获取、提交才释放，接近严格两段锁。<b>证据：</b>app.py L347–L405；<code>verify_row_lock.py</code> 可独立验证。</p></div>
+    <div class="details-body"><p><b>结论：</b>锁课程行后在锁内重新计数，再做容量判断与写入。<b>理由：</b>并发的第二个事务会等待课程行锁，等前一个提交后重新统计人数，因此不会基于旧人数插入。选课与退课统一按“学生行 → 课程行”的顺序加锁，属于有序加锁的死锁预防；显式锁在事务前段获取、提交才释放，接近严格两段锁。<b>证据：</b>app.py L387–L550；<code>verify_row_lock.py</code> 可独立验证。</p></div>
   </details>
   <details class="qa-item">
     <summary>权限为什么一定要下推到 SQL，取回后再过滤不行吗？</summary>

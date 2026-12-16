@@ -329,11 +329,12 @@ details.qa[open]{border-color:var(--accent)}
     <tr><td><code>role</code></td><td>角色</td><td>teacher=教师，student=学生</td></tr>
     <tr><td><code>password_hash</code></td><td>密码哈希</td><td>不是明文，是加密后的值</td></tr>
     <tr><td><code>email</code></td><td>邮箱</td><td>可选</td></tr>
+    <tr><td><code>department</code></td><td>所属学院</td><td><b>师生共有属性</b>，所以放在超类；课程的开放范围按它校验</td></tr>
     <tr><td><b>student</b></td><td>学生（子类）</td><td>主键 username 同时是指向 account 的外键，和 account 一对一</td></tr>
     <tr><td><code>major / grade</code></td><td>专业 / 年级</td><td>只有学生才有的属性</td></tr>
     <tr><td><code>total_credits</code></td><td><b>累计已选学分</b></td><td>学生专有字段，选课/退课事务里同步加减</td></tr>
     <tr><td><b>teacher</b></td><td>教师（子类）</td><td>主键 username 同时是指向 account 的外键</td></tr>
-    <tr><td><code>title / department</code></td><td>职称 / 院系</td><td>只有教师才有的属性</td></tr>
+    <tr><td><code>title</code></td><td>职称</td><td>只有教师才有的属性（院系是师生共有，已在 account）</td></tr>
   </table>
   <div class="callout">
     <b>为什么用 username（学号/工号）当主键？</b><br>
@@ -542,7 +543,7 @@ details.qa[open]{border-color:var(--accent)}
   <div class="callout">
     <b>学生/教师这种"一类人里的两种"在 ER 里怎么画？</b>用 <b>ISA（is-a，继承）</b>：
     account 是父实体，student / teacher 是子实体，子实体继承父实体的主键，再补自己的专有属性
-    （学生：专业、年级、累计学分；教师：职称、院系）。落到关系表就是"子表主键同时是指向父表的外键"，
+    （学生：专业、年级、累计学分；教师：职称；学院是师生共有属性，放在 account）。落到关系表就是"子表主键同时是指向父表的外键"，
     也就是本项目 <code>student.username → account.username</code> 这条约束。
   </div>
 
@@ -1531,6 +1532,7 @@ python app.py</code></pre>
         ["role","VARCHAR(20)","CHECK：teacher / student"],
         ["real_name","VARCHAR(50)","NOT NULL"],
         ["email","VARCHAR(100)","可空"],
+        ["department","VARCHAR(100)","学院（师生共有属性）"],
         ["created_at","DATETIME","默认当前时间"]
       ],
       sampleCols: ["username","role","real_name","email"],
@@ -1558,19 +1560,18 @@ python app.py</code></pre>
       ]
     },
     teacher: {
-      label: "teacher", count: 6, purpose: "教师子类：职称、院系",
-      note: "与 student 一样，用同主键一对一继承 account；课程表的 teacher_id 指向这里。",
+      label: "teacher", count: 6, purpose: "教师子类：职称",
+      note: "与 student 一样，用同主键一对一继承 account；院系是师生共有属性，落在 account.department。",
       columns: [
         ["username","VARCHAR(50)","PK，同时 FK → account.username"],
         ["title","VARCHAR(50)","职称"],
-        ["department","VARCHAR(100)","院系"],
         ["created_at","DATETIME","默认当前时间"]
       ],
-      sampleCols: ["username","title","department"],
+      sampleCols: ["username","title"],
       rows: [
-        ["T1001","副教授","计算机学院"],
-        ["T1002","讲师","计算机学院"],
-        ["T1006","教授","人工智能学院"]
+        ["T1001","副教授"],
+        ["T1002","讲师"],
+        ["T1006","教授"]
       ]
     },
     course: {

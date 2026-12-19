@@ -5,6 +5,8 @@
   - 资料引用排行 / 零引用资料: qa_citation 左连接 material
   - 课程覆盖率: 被引用过的资料数 / 资料总数
   - 知识盲区: 提问多但资料覆盖低的课程
+  - 口径: 只统计教师可见来源 (课程公共资料 / 本人备课笔记) 的引用,
+    学生私有资料与私有笔记相关的提问不进看板
 
 依赖 db.py 的共享连接, 不 import app, 避免循环依赖.
 """
@@ -30,19 +32,22 @@ def _qone(sql):
     return rows[0] if rows else None
 
 
-# 四类可被引用的来源: (表名, 主键列)。表名即 qa_citation.source_type 的取值。
-_SOURCES = (
+# 教师看板只统计"教师自己有权看到"的来源: (表名, 主键列)。表名即 qa_citation.source_type 的取值。
+#   teacher_material → 自己课程的公共资料, 学生提问引用它属于正常学情;
+#   teacher_note     → 教师本人的备课笔记, 只有教师自己能检索到。
+# 故意不包含 student_material / student_note: 它们是学生私有内容, 引用它们的提问
+# (问题原文、提问人数) 属于学生隐私, 不能因为课程归这位教师就出现在教师看板上 ——
+# 检索层已经禁止教师召回这些内容, 看板口径必须与之一致。
+_TEACHER_SOURCES = (
     ("teacher_material", "material_id"),
-    ("student_material", "material_id"),
-    ("student_note", "note_id"),
     ("teacher_note", "note_id"),
 )
 
 
 def _pairs_for_teacher(tid):
-    """返回 (qa_id, question, asker_id) 集合, 覆盖四类来源的引用."""
+    """返回 (qa_id, question, asker_id) 集合, 只覆盖教师可见来源的引用."""
     pairs = set()
-    for table, key in _SOURCES:
+    for table, key in _TEACHER_SOURCES:
         sql = f"""SELECT q.qa_id, q.question, q.asker_id
                   FROM qa_citation c
                   JOIN qa_log q ON q.qa_id = c.qa_id
@@ -55,9 +60,9 @@ def _pairs_for_teacher(tid):
 
 
 def _qa_course_map(tid):
-    """course_id -> {'qa': set(qa_id), 'askers': set(username)}"""
+    """course_id -> {'qa': set(qa_id), 'askers': set(username)}, 同样只算教师可见来源."""
     out = {}
-    for table, key in _SOURCES:
+    for table, key in _TEACHER_SOURCES:
         sql = f"""SELECT s.course_id, q.qa_id, q.asker_id
                   FROM qa_citation c
                   JOIN qa_log q ON q.qa_id = c.qa_id

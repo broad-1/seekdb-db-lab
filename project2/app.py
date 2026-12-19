@@ -12,7 +12,7 @@
     数据目录见 db.py (默认 ~/seekdb-labs/project2/data/seekdb_project2.db).
     DB 连接层已抽到 db.py, 与 rag_index.py 共用同一个嵌入式实例.
 """
-import os, sys, uuid
+import os, secrets, sys, uuid
 from decimal import Decimal
 from contextlib import contextmanager
 from functools import wraps
@@ -161,6 +161,28 @@ def ensure_department_columns():
         execute("ALTER TABLE course ADD COLUMN open_department VARCHAR(100)")
 
 
+def sync_total_credits():
+    """启动时校准 student.total_credits, 返回修正的人数.
+
+    缓存口径 = 在选且课程 status='active' 的学分之和 (与 v_student_credits、init_db.py 一致).
+    旧版本关闭/取消课程时没有同步缓存, 这里把遗留的偏差一次性改正;
+    正常情况下修正人数应为 0.
+    """
+    fixed = 0
+    for uname, cached, real in query("""
+        SELECT s.username, s.total_credits,
+               COALESCE(SUM(CASE WHEN c.status = 'active' THEN c.credits END), 0)
+        FROM student s
+        LEFT JOIN enrollment e ON e.student_id = s.username
+        LEFT JOIN course c ON c.course_id = e.course_id
+        GROUP BY s.username, s.total_credits
+    """):
+        if Decimal(str(cached)) != Decimal(str(real)):
+            execute("UPDATE student SET total_credits=%s WHERE username=%s", (real, uname))
+            fixed += 1
+    return fixed
+
+
 def department_options():
     """可选学院列表: 取自账号表里已登记的学院, 供开课/编辑表单的下拉使用."""
     return [r[0] for r in query(
@@ -184,7 +206,9 @@ def clean_open_department(raw):
 
 # ---- Flask App ----
 app = Flask(__name__)
-app.secret_key = os.getenv("APP_SECRET_KEY", "seekdb-course-lab2025")
+# session 靠这个密钥签名, 写死在源码里等于任何人都能伪造登录态.
+# 没配置 APP_SECRET_KEY 时每次启动随机生成: 代价只是重启后需要重新登录.
+app.secret_key = os.getenv("APP_SECRET_KEY") or secrets.token_hex(32)
 app.config["MAX_CREDITS_PER_SEMESTER"] = Decimal(
     os.getenv("MAX_CREDITS_PER_SEMESTER", "20"))
 # 请求体上限: 比业务上限(20MB)多留 2MB 给 multipart 开销, 防止超大请求先落盘
@@ -236,6 +260,16 @@ def is_enrolled(course_id, student_id):
                  (student_id, course_id), fetch="one") is not None
 
 
+def _is_safe_next(nxt):
+    """登录后的跳转地址只允许站内绝对路径, 防开放重定向.
+
+    反斜杠和控制字符也要拒绝: "/<Tab>/evil.com" 中的 Tab 会在跳转时被去掉,
+    变成 "//evil.com" 而跳到外部网站.
+    """
+    return (nxt.startswith("/") and not nxt.startswith("//")
+            and "\\" not in nxt and nxt.isprintable())
+
+
 # ---- 登录 / 登出 ----
 def _login_view(portal=None):
     """学生 / 教师共用同一套认证, portal 只决定入口页面的文案与样式."""
@@ -253,8 +287,7 @@ def _login_view(portal=None):
             session.update(username=row[0], role=row[2], real_name=row[3])
             flash(f"欢迎, {row[3]}!", "success")
             nxt = (request.args.get("next") or request.form.get("next") or "").strip()
-            # 只允许站内相对路径, 防开放重定向
-            if not nxt.startswith("/") or nxt.startswith("//"):
+            if not _is_safe_next(nxt):
                 nxt = url_for("home")
             return redirect(nxt)
     stats = query(
@@ -573,7 +606,7 @@ def drop(course_id):
                     f"SELECT username FROM student WHERE username='{_esc(sid)}' FOR UPDATE")
                 cur.fetchone()
                 cur.execute(
-                    f"SELECT name, credits, semester FROM course "
+                    f"SELECT name, credits, semester, status FROM course "
                     f"WHERE course_id={course_id} FOR UPDATE")
                 course_row = cur.fetchone()
                 if course_row is None:
@@ -598,9 +631,12 @@ def drop(course_id):
                     f"WHERE student_id={sid} AND course_id={course_id}")
                 # 同步扣减累计学分缓存。课程学分以加锁后读到的 course_row[1] 为准；
                 # 学生行锁保证并发退课不会把 total_credits 扣成负数或重复扣减。
-                cur.execute(
-                    f"UPDATE student SET total_credits = total_credits - "
-                    f"{Decimal(str(course_row[1]))} WHERE username='{_esc(sid)}'")
+                # 缓存只累计 active 课程：课程关闭/取消时 course_edit 已经扣过一次，
+                # 此时退课不能再扣。
+                if course_row[3] == "active":
+                    cur.execute(
+                        f"UPDATE student SET total_credits = total_credits - "
+                        f"{Decimal(str(course_row[1]))} WHERE username='{_esc(sid)}'")
                 # 追加退课履历。与选课一样保存课程名、学分、学期快照，
                 # 并且与上面的 UPDATE 处于同一事务：退课失败时日志一起回滚。
                 cur.execute(_fmt(
@@ -735,8 +771,12 @@ def course_edit(course_id):
       2. GET 直接渲染表单；POST 先校验名称、状态、容量、学分；
       3. 在事务中按"学生行 → 课程行"顺序加锁，与选课/退课事务互斥，再统计当前已选人数；
       4. 容量不能小于已选人数，否则回滚并提示；
-      5. 校验全部通过才 UPDATE；学分有变化时，同一事务内把差值同步到已选学生的
-         total_credits 缓存，保证退课按当前学分扣减时不会扣错或扣成负数。
+      5. 校验全部通过才 UPDATE；学分或状态有变化时，同一事务内把差值同步到已选学生的
+         total_credits 缓存（只累计 active 课程），保证缓存与对账视图一致，
+         退课按当前学分扣减时也不会扣错或扣成负数；
+      6. UPDATE 之后、COMMIT 之前，按修改后的数据重新统计已选学生的学期学分：调高学分、
+         改学期或重新开放课程都会让已选学生被动超限，超限就整体回滚，
+         不能通过改课程绕过每学期学分上限（选课事务里的校验拦不住教师改课程）。
     """
     u = current_user()
     c = query("""
@@ -780,7 +820,7 @@ def course_edit(course_id):
                     cur = conn.cursor()
                     cur.execute("BEGIN")
                     try:
-                        # 改学分时要同步已选学生的 total_credits 缓存, 所以也要锁学生行。
+                        # 改学分/状态时要同步已选学生的 total_credits 缓存, 所以也要锁学生行。
                         # 加锁顺序与选课/退课一致: 先学生行, 再课程行, 避免相向等待死锁。
                         # 1) 先锁当前选了这门课的学生行;
                         cur.execute(
@@ -789,10 +829,12 @@ def course_edit(course_id):
                             f"ORDER BY username FOR UPDATE")
                         locked = {r[0] for r in cur.fetchall()}
                         # 2) 再锁课程行, 与选课事务互斥: 防止"教师缩容量/改学分"和
-                        #    "学生选课"交错; 同时读出修改前的学分。
+                        #    "学生选课"交错; 同时读出修改前计入缓存的学分 (非 active 课程计 0)。
                         cur.execute(
-                            f"SELECT credits FROM course WHERE course_id={course_id} FOR UPDATE")
-                        old_credits = Decimal(str(cur.fetchone()[0]))
+                            f"SELECT credits, status FROM course "
+                            f"WHERE course_id={course_id} FOR UPDATE")
+                        old = cur.fetchone()
+                        old_counted = Decimal(str(old[0])) if old[1] == "active" else Decimal("0")
                         # 3) 在锁内取当前选课名单（物理删除，行数即人数）。
                         cur.execute(
                             f"SELECT student_id FROM enrollment WHERE course_id={course_id}")
@@ -815,21 +857,50 @@ def course_edit(course_id):
                             WHERE course_id=%s
                             """, (name, capacity, credits, semester, open_dept or None,
                                   status, course_id)))
-                            # 学分变化时, 把差值同步到所有已选学生的累计学分缓存。
-                            # 差值按数据库实际存下的值算 (DECIMAL(3,1) 会四舍五入表单输入),
-                            # 这样退课时按"当前学分"扣减才与当初累加的值一致,
-                            # 不会把 total_credits 扣成负数而触发 CHECK 导致退不了课。
-                            cur.execute(
-                                f"SELECT credits FROM course WHERE course_id={course_id}")
-                            delta = Decimal(str(cur.fetchone()[0])) - old_credits
-                            if delta != 0 and enrolled:
+                            # 每学期学分上限校验。选课事务里的上限判断只能拦住学生自己选课，
+                            # 拦不住教师调高学分、改学期或重新开放课程：这些改动会让已选学生
+                            # 的“该学期在选学分”被动增加，同样可能突破上限。所以这里在锁内按
+                            # 修改后的数据重新统计（学生行已加锁，并发选课/退课无法插队），
+                            # 只要有学生超限就整体回滚，不允许通过改课程绕过服务端上限。
+                            credit_limit = app.config["MAX_CREDITS_PER_SEMESTER"]
+                            cur.execute(_fmt(f"""
+                            SELECT e.student_id, SUM(c.credits)
+                            FROM enrollment e
+                            JOIN course c ON c.course_id = e.course_id
+                            WHERE e.student_id IN (SELECT student_id FROM enrollment
+                                                   WHERE course_id={course_id})
+                              AND c.status = 'active' AND c.semester = %s
+                            GROUP BY e.student_id
+                            HAVING SUM(c.credits) > {credit_limit}
+                            ORDER BY SUM(c.credits) DESC
+                            """, (semester,)))
+                            over_limit = cur.fetchall()
+                            if over_limit:
+                                # 任一已选学生超限都不保存：课程回到修改前，学分缓存也不动。
+                                cur.execute("ROLLBACK")
+                                flash(f"保存失败：按修改后的设置，{len(over_limit)} 名已选学生在 "
+                                      f"{semester} 学期的学分会超过每学期 {credit_limit} 学分上限"
+                                      f"（最高 {over_limit[0][1]} 学分，学号 {over_limit[0][0]}），"
+                                      f"请降低学分，或把课程改为关闭状态", "danger")
+                            else:
+                                # 学分或状态变化时, 把差值同步到所有已选学生的累计学分缓存:
+                                # 关闭/取消课程 → 扣掉该课学分, 重新开放 → 加回来。
+                                # 差值按数据库实际存下的值算 (DECIMAL(3,1) 会四舍五入表单输入),
+                                # 这样退课时按"当前学分"扣减才与当初累加的值一致,
+                                # 不会把 total_credits 扣成负数而触发 CHECK 导致退不了课。
                                 cur.execute(
-                                    f"UPDATE student SET total_credits = total_credits + ({delta}) "
-                                    f"WHERE username IN (SELECT student_id FROM enrollment "
-                                    f"WHERE course_id={course_id})")
-                            cur.execute("COMMIT")
-                            flash("课程信息已更新", "success")
-                            return redirect(url_for("home"))
+                                    f"SELECT credits FROM course WHERE course_id={course_id}")
+                                new_credits = Decimal(str(cur.fetchone()[0]))
+                                new_counted = new_credits if status == "active" else Decimal("0")
+                                delta = new_counted - old_counted
+                                if delta != 0 and enrolled:
+                                    cur.execute(
+                                        f"UPDATE student SET total_credits = total_credits + ({delta}) "
+                                        f"WHERE username IN (SELECT student_id FROM enrollment "
+                                        f"WHERE course_id={course_id})")
+                                cur.execute("COMMIT")
+                                flash("课程信息已更新", "success")
+                                return redirect(url_for("home"))
                     except Exception:
                         # 更新失败整体回滚，课程保持修改前的值。
                         cur.execute("ROLLBACK")
@@ -907,15 +978,15 @@ def course_detail(course_id):
         FROM student_note WHERE student_id = %s AND course_id = %s
         ORDER BY updated_at DESC
         """, (u[0], course_id))
-        if enrolled:
-            # 学生自己上传的私有学习资料：同时限定 course_id、uploader_id 和有效状态。
-            # uploader_id=本人 是私有隔离的关键条件，他人上传的资料不会被查出来。
-            my_materials = query("""
-            SELECT material_id, title, description, file_type, file_size, created_at
-            FROM student_material
-            WHERE course_id = %s AND uploader_id = %s AND status = 'active'
-            ORDER BY created_at DESC
-            """, (course_id, u[0]))
+        # 学生自己上传的私有学习资料：同时限定 course_id、uploader_id 和有效状态。
+        # uploader_id=本人 是私有隔离的关键条件，他人上传的资料不会被查出来。
+        # 与笔记一致，退课后仍可查看和管理（问答也仍能检索到），只是不能再上传新的。
+        my_materials = query("""
+        SELECT material_id, title, description, file_type, file_size, created_at
+        FROM student_material
+        WHERE course_id = %s AND uploader_id = %s AND status = 'active'
+        ORDER BY created_at DESC
+        """, (course_id, u[0]))
     elif owner:
         # 教师备课笔记：只查 teacher_note，并且限定 teacher_id=当前教师。
         # 即使教师负责同一门课，也只能看到自己写的笔记，不共享其他教师的私人内容。
@@ -1125,7 +1196,7 @@ def material_delete(kind, material_id):
     权限检查顺序：
       1. 资料必须存在且当前为 active，否则 404；
       2. 上传者必须等于当前用户，否则 403；
-      3. 教师还必须是自己负责的课程，学生还必须仍在选该课。
+      3. 教师还必须是自己负责的课程；学生私有资料只看上传者，退课后仍可删除。
     删除后同步清理 doc_chunk 分块，避免已删除内容继续被 RAG 检索；
     检索 SQL 里的来源存活条件还会做第二层兜底。
     """
@@ -1140,9 +1211,6 @@ def material_delete(kind, material_id):
         abort(403)
     if kind == "teacher" and not is_my_course(m[1], u[0]):
         # 教师即使知道 material_id，也不能删除其他教师课程下的资料。
-        abort(403)
-    if kind == "student" and not is_enrolled(m[1], u[0]):
-        # 学生退课后不再拥有该课私有资料的管理权限。
         abort(403)
     # 软删除：保留行和文件，只改状态与删除时间，便于审计与误删恢复。
     execute(f"UPDATE {table} SET status='deleted', deleted_at=CURRENT_TIMESTAMP "
@@ -1159,8 +1227,8 @@ def material_delete(kind, material_id):
 def material_edit(kind, material_id):
     """修改资料标题与简介（教师改自己课程的，学生改自己上传的私有资料）。
 
-    与删除共用同一套归属校验：先 404 判断资源是否存在，再 403 判断上传者、
-    课程归属或有效选课。标题和简介会参与检索，因此修改成功后需要重建分块。
+    与删除共用同一套归属校验：先 404 判断资源是否存在，再 403 判断上传者
+    和教师的课程归属。标题和简介会参与检索，因此修改成功后需要重建分块。
     """
     table = _material_table(kind)
     u = current_user()
@@ -1172,8 +1240,6 @@ def material_edit(kind, material_id):
     if m[2] != u[0]:
         abort(403)
     if kind == "teacher" and not is_my_course(m[1], u[0]):
-        abort(403)
-    if kind == "student" and not is_enrolled(m[1], u[0]):
         abort(403)
     if request.method == "POST":
         title = request.form.get("title", "").strip()
@@ -1194,9 +1260,8 @@ def material_edit(kind, material_id):
 def material_download(kind, material_id):
     """下载资料前的权限校验。
 
-    学生：必须仍在该课的选课关系中；如果下载的是学生私有资料，
-          还必须是上传者本人，其他人的私有资料一律 403。
-    教师：只能下载自己负责课程下的资料，不能跨课程下载。
+    学生私有资料：只有上传者本人能下载（退课后仍可），其他人一律 403。
+    教师公共资料：学生必须仍在选该课；教师只能下载自己负责课程下的资料。
     """
     table = _material_table(kind)
     u = current_user()
@@ -1204,9 +1269,10 @@ def material_download(kind, material_id):
               f"FROM {table} WHERE material_id=%s", (material_id,), fetch="one")
     if m is None or m[3] != "active":
         abort(404)
-    if kind == "student" and m[4] != u[0]:
-        abort(403)                       # 学生私有学习资料, 他人不可下载
-    if u[1] == "student":
+    if kind == "student":
+        if m[4] != u[0]:
+            abort(403)                   # 学生私有学习资料, 他人不可下载
+    elif u[1] == "student":
         if not is_enrolled(m[1], u[0]):
             abort(403)
     else:
@@ -1647,7 +1713,10 @@ def profile():
         tc = query("SELECT total_credits FROM student WHERE username=%s",
                    (u[0],), fetch="one")
         stats = {
-            "已选课程": query("SELECT COUNT(*) FROM enrollment WHERE student_id=%s",
+            # 与首页"在修课程"、累计学分同口径: 只算 active 课程
+            "已选课程": query("SELECT COUNT(*) FROM enrollment e "
+                         "JOIN course c ON c.course_id=e.course_id "
+                         "WHERE e.student_id=%s AND c.status='active'",
                          (u[0],), fetch="one")[0],
             "累计学分": tc[0] if tc else 0,
             "我的笔记": query("SELECT COUNT(*) FROM student_note WHERE student_id=%s",
@@ -1710,6 +1779,8 @@ if __name__ == "__main__":
         # 旧库兼容: 补 account.department / course.open_department 并回填学院。
         ensure_department_columns()
         print("[app.py] 学院字段就绪")
+        # 校准旧版本遗留的学分缓存偏差 (课程关闭/取消时未同步)。
+        print(f"[app.py] 学分缓存已校准, 修正 {sync_total_credits()} 人")
     except Exception as e:
         print(f"[app.py] 数据库未就绪? 请先运行 init_db.py. 错误: {e}")
         sys.exit(1)

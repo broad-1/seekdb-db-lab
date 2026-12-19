@@ -155,7 +155,7 @@
     </div>
     {% endif %}
 
-    {% if enrolled %}
+    {% if enrolled or my_materials %}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-white">
         <strong>📎 我的学习资料 ({{ my_materials|length }})</strong>
@@ -187,6 +187,7 @@
         {% else %}
         <p class="text-muted p-3 mb-0 small">还没有上传学习资料</p>
         {% endif %}
+        {% if enrolled %}
         <div class="p-2 border-top">
           <form method="post" enctype="multipart/form-data"
                 action="{{ url_for('material_upload', course_id=course[0]) }}">
@@ -201,6 +202,7 @@
             <div class="form-text">私有资料：仅自己可见，并会作为你个人的资料参与问答检索</div>
           </form>
         </div>
+        {% endif %}
       </div>
     </div>
     {% endif %}

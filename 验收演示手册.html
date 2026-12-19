@@ -462,9 +462,8 @@ body.focus-mode .run-card{box-shadow:none}
 <span class="k">JOIN</span> course c  <span class="k">ON</span> e.course_id = c.course_id
 <span class="k">JOIN</span> account a <span class="k">ON</span> c.teacher_id = a.username
 <span class="k">WHERE</span> e.student_id = <span class="s">'202700130103'</span>
-  <span class="k">AND</span> e.status = <span class="s">'active'</span>
 <span class="k">ORDER BY</span> c.course_id;</code></pre>
-      <div class="say"><p>第二类是多表关联。enrollment 通过 course_id 连接 course，取得课程名和学分；course 再通过 teacher_id 连接 account，取得教师姓名。两个连接条件都使用键值关联，WHERE 只保留这个学生的有效选课。学生首页的已选课程列表就是这一业务关系的结果。</p></div>
+      <div class="say"><p>第二类是多表关联。enrollment 通过 course_id 连接 course，取得课程名和学分；course 再通过 teacher_id 连接 account，取得教师姓名。两个连接条件都使用键值关联，WHERE 只按学号过滤；退课行已物理删除，查到的就是当前在选记录。学生首页的已选课程列表就是这一业务关系的结果。</p></div>
       <div class="expected"><b>应说明：</b>三表分别是 enrollment、course、account；没有 JOIN 会把不同学生的数据混在一起，有 JOIN 才能恢复完整业务信息。</div>
 
       <h3>③ GROUP BY 聚合：统计课程容量、已选人数与剩余名额</h3>
@@ -473,10 +472,10 @@ body.focus-mode .run-card{box-shadow:none}
        c.capacity - <span class="k">COUNT</span>(e.enrollment_id) <span class="k">AS</span> remaining
 <span class="k">FROM</span> course c
 <span class="k">LEFT JOIN</span> enrollment e
-  <span class="k">ON</span> e.course_id = c.course_id <span class="k">AND</span> e.status = <span class="s">'active'</span>
+  <span class="k">ON</span> e.course_id = c.course_id
 <span class="k">WHERE</span> c.course_id = 3
 <span class="k">GROUP BY</span> c.course_id, c.name, c.capacity;</code></pre>
-      <div class="say"><p>第三类是聚合统计。我按课程分组，对有效选课记录计数，并计算剩余名额。这里使用 LEFT JOIN，是为了让暂时没有学生的课程也保留一行，此时计数为零；COUNT 统计选课主键，不会把左连接产生的空行误算成一个人。系统还把它沉淀为 v_course_stats 视图，供统计页面复用。</p></div>
+      <div class="say"><p>第三类是聚合统计。我按课程分组，对选课记录计数，并计算剩余名额。这里使用 LEFT JOIN，是为了让暂时没有学生的课程也保留一行，此时计数为零；COUNT 统计选课主键，不会把左连接产生的空行误算成一个人。系统还把它沉淀为 v_course_stats 视图，供统计页面复用。</p></div>
       <div class="expected"><b>应看到：</b>课程 3 的 enrolled + remaining = capacity。若刚完成第 1 步，人数已经回到退课前后的正确状态。</div>
 
       <details class="focus-hide"><summary>补充一条统计：每位教师的课程数与有效资料数</summary><div class="details-body">

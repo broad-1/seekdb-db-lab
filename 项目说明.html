@@ -1019,7 +1019,7 @@ curl -b cookie.txt -X POST http://localhost:5000/enroll/12
   <pre><button class="copy" data-copy="credit-sql">复制</button><code id="credit-sql"><span class="c">-- app.py · enroll：锁住学生行之后执行（赵艾米选数据结构）</span>
 SELECT COALESCE(SUM(c.credits), 0)
 FROM enrollment e JOIN course c ON c.course_id = e.course_id
-WHERE e.student_id = '202700130104' AND e.status = 'active'
+WHERE e.student_id = '202700130104'
   AND c.status = 'active' AND c.semester = '2025-2026-1';   <span class="c">-- 查出来 = 13.5</span>
 
 used_credits = 13.5;
@@ -1082,7 +1082,7 @@ if (17.5 &gt; 20) { ROLLBACK; }                     <span class="c">-- 17.5 不�
     <li><b>教师课程详情页的选课名单是自动刷新的：</b>页面打开后，前端每 5 秒用 <code>fetch</code> 轮询一次 <code>GET /api/courses/4/roster</code>（<code>course_detail.html</code> 里的 <code>setInterval(tick, 5000)</code>），拿到最新名单直接替换表格，<b>不用手动刷新页面</b>；标签页切到后台时暂停，切回立即补一次。</li>
     <li><b>其他页面需要手动刷新：</b>比如学生首页的课程列表、已选人数，是页面加载时渲染一次的；如果别人刚选了课、老师刚改了容量，要看到变化需要手动刷新浏览器（或重新进入页面）。</li>
   </ul>
-  <p>轮询接口服务端每次都走 <code>SELECT a.username, a.real_name, e.enrolled_at FROM enrollment e JOIN account a ON e.student_id=a.username WHERE e.course_id=4 AND e.status='active'</code>，名单直接来自业务表，不建额外冗余缓存。</p>
+  <p>轮询接口服务端每次都走 <code>SELECT a.username, a.real_name, e.enrolled_at FROM enrollment e JOIN account a ON e.student_id=a.username WHERE e.course_id=4</code>，名单直接来自业务表，不建额外冗余缓存。</p>
 
   <h3>4.9 资料/笔记变更后的索引维护</h3>
   <p>先解释表里两个词：</p>
@@ -1097,7 +1097,7 @@ if (17.5 &gt; 20) { ROLLBACK; }                     <span class="c">-- 17.5 不�
     <tr><td>上传者删除资料</td><td>标记 status='deleted'</td><td>删对应片段 + 检索时再校验</td><td>资料表 <code>status</code> 置 deleted；删对应 <code>doc_chunk</code>，<code>chunk_term</code> 级联删；检索时 <code>_alive_where</code> 再校验一次来源表 <code>status='active'</code> 双保险</td></tr>
     <tr><td>学生/教师新增、编辑笔记</td><td>INSERT/UPDATE student_note / teacher_note</td><td>重建该笔记的私有 chunk</td><td>重建 <code>source_type='student_note' / 'teacher_note'</code> 的 chunk，<code>owner_id</code>=本人、<code>visibility='private'</code>，只有本人检索可见</td></tr>
     <tr><td>学生/教师删除笔记</td><td>DELETE 对应笔记表</td><td>删 chunk；词项级联清理</td><td><code>rag_index</code> 按 <code>source_type + source_id</code> 定位删掉 chunk；<code>chunk_term</code> 靠外键 <code>ON DELETE CASCADE</code> 自动清</td></tr>
-    <tr><td>退课</td><td>删除 enrollment 选课行</td><td>不删片段；检索时权限子查询立即不再命中该课</td><td>不动任何 chunk；下次检索时 <code>_perm_where</code> 只取 <code>status='active'</code> 的选课，退课课程的公共资料自然不再进入候选；本人上传到该课程的私有学习资料和笔记仍由 <code>owner_id + private</code> 分支保留</td></tr>
+    <tr><td>退课</td><td>删除 enrollment 选课行</td><td>不删片段；检索时权限子查询立即不再命中该课</td><td>不动任何 chunk；下次检索时 <code>_perm_where</code> 只取 enrollment 中仍在选的行（退课已物理删除），退课课程的公共资料自然不再进入候选；本人上传到该课程的私有学习资料和笔记仍由 <code>owner_id + private</code> 分支保留</td></tr>
   </table>
   <div class="callout green">
     <b>一句话：</b>业务数据是主，索引是派生；删除用软删除 + 检索存活校验双保险，退课靠权限 SQL 实时生效。
@@ -1146,7 +1146,7 @@ if (17.5 &gt; 20) { ROLLBACK; }                     <span class="c">-- 17.5 不�
   <pre><button class="copy" data-copy="perm">复制</button><code id="perm"><span class="c">-- 学生 张查理 的可检索范围（两段 OR）</span>
 ( course_id IN (
     SELECT course_id FROM enrollment
-    WHERE student_id = '202700130102' AND status = 'active'   <span class="c">-- 子查询结果 = 课程 1、2、6</span>
+    WHERE student_id = '202700130102'   <span class="c">-- 子查询结果 = 课程 1、2、6（退课行已物理删除）</span>
   ) AND visibility = 'course' )                                 <span class="c">-- 已选课程里的公开资料</span>
 OR
 ( owner_id = '202700130102' AND visibility = 'private' )       <span class="c">-- 张查理自己的私有学习资料和笔记</span>

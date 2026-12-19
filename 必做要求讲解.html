@@ -647,7 +647,7 @@ CREATE TABLE enrollment (
 FROM enrollment e
 JOIN course c  ON e.course_id = c.course_id
 JOIN account a ON c.teacher_id = a.username
-WHERE e.student_id = '202700130101' AND e.status = 'active'
+WHERE e.student_id = '202700130101'
 ORDER BY c.course_id;</code></pre>
       <p class="small">三张表：<code>enrollment</code> 提供“这个学生选了什么”，<code>course</code> 提供课程名与学分，<code>account</code> 提供教师姓名。数据库层面只返回在选记录，退课行已被物理删除。</p>
 
@@ -657,10 +657,10 @@ ORDER BY c.course_id;</code></pre>
        c.capacity - COUNT(e.enrollment_id) AS remaining
 FROM course c
 LEFT JOIN enrollment e
-       ON c.course_id = e.course_id AND e.status = 'active'
+       ON c.course_id = e.course_id
 GROUP BY c.course_id, c.name, c.capacity
 ORDER BY enrolled DESC;</code></pre>
-      <p>这里用 <code>LEFT JOIN</code> 保证“没人选的课也出现在统计里”，用 <code>COUNT</code> 只统计 active 记录。同样的口径封装成视图 <code>v_course_stats</code>，首页和报表不再重复写 GROUP BY；另有 <code>v_material_stats</code> 统计资料类型分布、<code>v_student_credits</code> 对账学分缓存。</p>
+      <p>这里用 <code>LEFT JOIN</code> 保证“没人选的课也出现在统计里”，用 <code>COUNT</code> 统计当前选课行（退课行已物理删除，留下的就是有效记录）。同样的口径封装成视图 <code>v_course_stats</code>，首页和报表不再重复写 GROUP BY；另有 <code>v_material_stats</code> 统计资料类型分布、<code>v_student_credits</code> 对账学分缓存。</p>
       <div class="callout blue"><strong>怎么现场证明：</strong>在 <code>queries.sql</code> 里直接执行第 1、4 条，能分别看到三表连接结果和 12 门课的容量统计；如果课程刚被选过，<code>enrolled</code> 会实时加一。</div>
 
       <div class="say"><p>增删改查都绑定在真实业务动作上：建课、选课、传资料是插入，退课是删除选课行、资料删除是软删除，改课程和改标题是更新，课程筛选和详情是查询。多表查询的典型是三表连接：选课表告诉我这个学生选了什么，课程表补课程名和学分，账户表补教师姓名。聚合统计用左连接加 COUNT 统计每门课的已选人数和剩余名额，并封装成视图，保证首页和统计口径一致。</p></div>
@@ -1212,7 +1212,7 @@ else:
       <p>检索不是“先取回全部片段，再让大模型别说出来”，而是把权限谓词直接拼进 <code>WHERE</code>，未授权分块从数据库层就不会进入候选集：</p>
       <pre><code>-- 学生可见：已选课程的公共资料 ∪ 本人私有内容
 WHERE (course_id IN (SELECT course_id FROM enrollment
-                     WHERE student_id = :me AND status = 'active')
+                     WHERE student_id = :me)
        AND visibility = 'course')
    OR (owner_id = :me AND visibility = 'private')
 ORDER BY L2_DISTANCE(embedding, :question) ASC

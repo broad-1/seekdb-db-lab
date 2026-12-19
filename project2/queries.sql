@@ -188,7 +188,7 @@ SELECT source_type, source_id, chunk_index, content,
 FROM doc_chunk
 WHERE (visibility = 'course' AND course_id IN (
           SELECT course_id FROM enrollment
-          WHERE student_id = '202700130101' AND status = 'active'))
+          WHERE student_id = '202700130101'))
    OR (visibility = 'private' AND owner_id = '202700130101')
 ORDER BY dist ASC
 LIMIT 5;
@@ -214,7 +214,7 @@ JOIN doc_chunk dc ON ct.chunk_id = dc.chunk_id
 WHERE ct.term IN ('索引', '失效', 'b+')
   AND dc.visibility = 'course'
   AND dc.course_id IN (SELECT course_id FROM enrollment
-                       WHERE student_id = '202700130101' AND status = 'active')
+                       WHERE student_id = '202700130101')
 LIMIT 50;
 
 -- 22. 教师课程高频问题 Top10（问题 → 引用 → 资料 → 课程 回溯）

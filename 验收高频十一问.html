@@ -136,7 +136,7 @@ body.focus .qa{padding-bottom:20px}
       <li><a href="#q2"><input type="checkbox" data-q="q2"><span class="no">02</span><span class="txt">为什么只用 SeekDB</span></a></li>
       <li><a href="#q3"><input type="checkbox" data-q="q3"><span class="no">03</span><span class="txt">表结构为什么这样拆</span></a></li>
       <li><a href="#q4"><input type="checkbox" data-q="q4"><span class="no">04</span><span class="txt">选课事务与并发</span></a></li>
-      <li><a href="#q5"><input type="checkbox" data-q="q5"><span class="no">05</span><span class="txt">退课软删除与履历</span></a></li>
+      <li><a href="#q5"><input type="checkbox" data-q="q5"><span class="no">05</span><span class="txt">退课物理删除与履历</span></a></li>
       <li><a href="#q6"><input type="checkbox" data-q="q6"><span class="no">06</span><span class="txt">权限隔离与 SQL 注入</span></a></li>
       <li><a href="#q7"><input type="checkbox" data-q="q7"><span class="no">07</span><span class="txt">为什么没有外键</span></a></li>
       <li><a href="#q8"><input type="checkbox" data-q="q8"><span class="no">08</span><span class="txt">索引与学分缓存</span></a></li>
@@ -430,10 +430,10 @@ body.focus .qa{padding-bottom:20px}
       </div>
       <div class="more">
         <h3>展开讲</h3>
-        <p>学生检索的权限条件（字段中文释义：<code>course_id</code> 课程编号、<code>owner_id</code> 所有者、<code>visibility</code> 可见性、<code>status</code> 状态）：</p>
+        <p>学生检索的权限条件（字段中文释义：<code>course_id</code> 课程编号、<code>owner_id</code> 所有者、<code>visibility</code> 可见性）：</p>
         <pre><code>-- 已选课程里的教师公共资料
 (course_id IN (SELECT course_id FROM enrollment
-              WHERE student_id = '本人学号' AND status = 'active')
+              WHERE student_id = '本人学号')
  AND visibility = 'course')
 -- 或者：自己名下的私有内容
 OR (owner_id = '本人学号' AND visibility = 'private')</code></pre>
@@ -532,7 +532,7 @@ OR (owner_id = '本人学号' AND visibility = 'private')</code></pre>
         </table></div>
         <p>对账视图的写法（字段中文释义：<code>cached_total</code> 缓存的累计学分，<code>recomputed_total</code> 实时聚合的累计学分）：</p>
         <pre><code>SELECT s.username, s.total_credits AS cached_total,
-       COALESCE(SUM(CASE WHEN e.status = 'active' AND c.status = 'active'
+       COALESCE(SUM(CASE WHEN c.status = 'active'
                          THEN c.credits END), 0) AS recomputed_total
 FROM student s
 JOIN account a ON a.username = s.username

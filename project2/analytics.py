@@ -151,7 +151,7 @@ def teacher_dashboard(tid):
 
     total_students = _qone(f"""
         SELECT COUNT(DISTINCT student_id) FROM enrollment
-        WHERE status='active' AND course_id IN
+        WHERE course_id IN
               (SELECT course_id FROM course WHERE teacher_id = {t})
     """)
 

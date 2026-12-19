@@ -58,7 +58,7 @@ def resolve(spec):
 
         cur.execute(
             f"SELECT course_id FROM enrollment "
-            f"WHERE student_id='{rag_index._esc(user[0])}' AND status='active'"
+            f"WHERE student_id='{rag_index._esc(user[0])}'"
         )
         courses = {int(r[0]) for r in cur.fetchall()}
     return (user[0], user[1]), gold, courses

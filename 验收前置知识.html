@@ -341,8 +341,8 @@ details.qa[open]{border-color:var(--accent)}
     <b>按 Chen 图读项目：</b>
     <ul>
       <li>刘博 —任教→ 数据库原理：一门课只有一个 <code>teacher_id</code>，一个教师可以教多门课，所以是 1:N。</li>
-      <li>张查理 / 李大伟 —选课→ 数据库原理：一个学生选多门，一门课被多人选，是 M:N；菱形“选课”上挂 <code>status</code>、<code>enrolled_at</code>。</li>
-      <li>“选课状态”不能画到学生或课程上：它描述的是“谁选了什么”这个联系，物理上必须落在 <code>enrollment</code> 表。</li>
+      <li>张查理 / 李大伟 —选课→ 数据库原理：一个学生选多门，一门课被多人选，是 M:N；菱形“选课”上挂选课时间 <code>enrolled_at</code>。</li>
+      <li>“选课时间”这类属性不能画到学生或课程上：它描述的是“谁在什么时候选了什么”这个联系，物理上必须落在 <code>enrollment</code> 表（退课即删除该行）。</li>
     </ul>
   </div>
 

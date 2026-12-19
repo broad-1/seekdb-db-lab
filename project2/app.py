@@ -314,8 +314,12 @@ def home():
         # 学生: 已选课程 + 全部可开课 (未选的, 支持课程/教师/学期/学分筛选)
         sem = request.args.get("semester", "").strip()
         cr = request.args.get("credits", "").strip()
+        # 注意：列顺序必须与下方 open_courses 查询保持一致（8 列），
+        # 模板用同一套下标渲染两张列表，否则会出现“学期显示成学院”这类错位。
         enrolled = query("""
         SELECT c.course_id, c.name, c.capacity, t.real_name AS teacher,
+               (SELECT COUNT(*) FROM enrollment e2
+                 WHERE e2.course_id = c.course_id) AS enrolled,
                c.credits, c.semester, c.open_department
         FROM enrollment e
         JOIN course c ON e.course_id = c.course_id

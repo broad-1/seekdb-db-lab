@@ -280,7 +280,7 @@ CREATE TABLE doc_chunk (
     visibility    VARCHAR(20) NOT NULL                -- 继承自来源: 公共资料 course, 私人内容 private
                     CHECK (visibility IN ('course', 'private')),
     chunk_index   INT         NOT NULL,               -- 同 source 内的序号, 用于去重
-    content       TEXT        NOT NULL,
+    content       TEXT        NOT NULL,                -- 文本内容 (原始文本)
     embedding     VECTOR(384) NOT NULL,
     created_at    DATETIME    DEFAULT CURRENT_TIMESTAMP,
 
@@ -297,9 +297,9 @@ CREATE TABLE doc_chunk (
 --     避免重建索引后残留旧词项导致关键词召回脏数据.
 -- ------------------------------------------------------------
 CREATE TABLE chunk_term (
-    chunk_id INT         NOT NULL,
+    chunk_id INT         NOT NULL,      -- 关联的 chunk 主键
     term     VARCHAR(50) NOT NULL,     -- 中文二元组 / 英文数字词
-    tf       INT         NOT NULL DEFAULT 1,
+    tf       INT         NOT NULL DEFAULT 1, -- 词频统计, 用于后续的 TF-IDF 计算
 
     PRIMARY KEY (chunk_id, term),
 

@@ -5,8 +5,9 @@
   - 资料引用排行 / 零引用资料: qa_citation 左连接 material
   - 课程覆盖率: 被引用过的资料数 / 资料总数
   - 知识盲区: 提问多但资料覆盖低的课程
-  - 口径: 只统计教师可见来源 (课程公共资料 / 本人备课笔记) 的引用,
-    学生私有资料与私有笔记相关的提问不进看板
+  - 口径: 只统计教师可见来源 (课程公共资料 / 本人备课笔记) 的引用;
+    只要一次提问引用过学生私有资料或私有笔记, 整条提问都不进看板,
+    哪怕它同时引用了教师公共资料
 
 依赖 db.py 的共享连接, 不 import app, 避免循环依赖.
 """
@@ -38,6 +39,8 @@ def _qone(sql):
 # 故意不包含 student_material / student_note: 它们是学生私有内容, 引用它们的提问
 # (问题原文、提问人数) 属于学生隐私, 不能因为课程归这位教师就出现在教师看板上 ——
 # 检索层已经禁止教师召回这些内容, 看板口径必须与之一致。
+# 排除粒度是"整条提问"而不是"单条引用": 一次提问通常命中多个片段, 只要其中有一条来自
+# 学生私有内容, 这条提问就整条不进看板, 否则问题原文仍会通过公共资料那条引用漏出去。
 _TEACHER_SOURCES = (
     ("teacher_material", "material_id"),
     ("teacher_note", "note_id"),
@@ -45,7 +48,10 @@ _TEACHER_SOURCES = (
 
 
 def _pairs_for_teacher(tid):
-    """返回 (qa_id, question, asker_id) 集合, 只覆盖教师可见来源的引用."""
+    """返回 (qa_id, question, asker_id) 集合, 只覆盖教师可见来源的引用.
+
+    引用过学生私有资料/笔记的提问整条排除, 不按单条引用过滤。
+    """
     pairs = set()
     for table, key in _TEACHER_SOURCES:
         sql = f"""SELECT q.qa_id, q.question, q.asker_id
@@ -53,14 +59,21 @@ def _pairs_for_teacher(tid):
                   JOIN qa_log q ON q.qa_id = c.qa_id
                   JOIN {table} s ON c.source_type='{table}' AND c.source_id = s.{key}
                   JOIN course co ON co.course_id = s.course_id
-                  WHERE co.teacher_id = {_lit(tid)}"""
+                  WHERE co.teacher_id = {_lit(tid)}
+                    AND NOT EXISTS (SELECT 1 FROM qa_citation c2
+                                    WHERE c2.qa_id = q.qa_id
+                                      AND c2.source_type IN
+                                          ('student_note', 'student_material'))"""
         for r in _qall(sql):
             pairs.add((int(r[0]), r[1], str(r[2])))
     return pairs
 
 
 def _qa_course_map(tid):
-    """course_id -> {'qa': set(qa_id), 'askers': set(username)}, 同样只算教师可见来源."""
+    """course_id -> {'qa': set(qa_id), 'askers': set(username)}, 同样只算教师可见来源.
+
+    与 _pairs_for_teacher 保持同一口径: 引用过学生私有内容的提问整条排除。
+    """
     out = {}
     for table, key in _TEACHER_SOURCES:
         sql = f"""SELECT s.course_id, q.qa_id, q.asker_id
@@ -68,7 +81,11 @@ def _qa_course_map(tid):
                   JOIN qa_log q ON q.qa_id = c.qa_id
                   JOIN {table} s ON c.source_type='{table}' AND c.source_id = s.{key}
                   JOIN course co ON co.course_id = s.course_id
-                  WHERE co.teacher_id = {_lit(tid)}"""
+                  WHERE co.teacher_id = {_lit(tid)}
+                    AND NOT EXISTS (SELECT 1 FROM qa_citation c2
+                                    WHERE c2.qa_id = q.qa_id
+                                      AND c2.source_type IN
+                                          ('student_note', 'student_material'))"""
         for cid, qa_id, asker in _qall(sql):
             d = out.setdefault(int(cid), {"qa": set(), "askers": set()})
             d["qa"].add(int(qa_id))

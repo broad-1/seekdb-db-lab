@@ -774,9 +774,10 @@ def course_edit(course_id):
       5. 校验全部通过才 UPDATE；学分或状态有变化时，同一事务内把差值同步到已选学生的
          total_credits 缓存（只累计 active 课程），保证缓存与对账视图一致，
          退课按当前学分扣减时也不会扣错或扣成负数；
-      6. UPDATE 之后、COMMIT 之前，按修改后的数据重新统计已选学生的学期学分：调高学分、
-         改学期或重新开放课程都会让已选学生被动超限，超限就整体回滚，
-         不能通过改课程绕过每学期学分上限（选课事务里的校验拦不住教师改课程）。
+      6. UPDATE 之后、COMMIT 之前，只有这次改动会让已选学生的学期学分变多时（调高学分、
+         改学期、重新开放课程），才按修改后的数据重新统计并校验每学期学分上限，超限就
+         整体回滚，不能通过改课程绕过上限（选课事务里的校验拦不住教师改课程）；
+         改名称/容量、降学分、关闭课程不会让学分变多，库里已有超限学生时也允许保存。
     """
     u = current_user()
     c = query("""
@@ -829,12 +830,14 @@ def course_edit(course_id):
                             f"ORDER BY username FOR UPDATE")
                         locked = {r[0] for r in cur.fetchall()}
                         # 2) 再锁课程行, 与选课事务互斥: 防止"教师缩容量/改学分"和
-                        #    "学生选课"交错; 同时读出修改前计入缓存的学分 (非 active 课程计 0)。
+                        #    "学生选课"交错; 同时读出修改前的学分、状态和学期
+                        #    (非 active 课程计入缓存的学分按 0 算, 学期用于判断是否换了学期)。
                         cur.execute(
-                            f"SELECT credits, status FROM course "
+                            f"SELECT credits, status, semester FROM course "
                             f"WHERE course_id={course_id} FOR UPDATE")
                         old = cur.fetchone()
                         old_counted = Decimal(str(old[0])) if old[1] == "active" else Decimal("0")
+                        old_semester = old[2]
                         # 3) 在锁内取当前选课名单（物理删除，行数即人数）。
                         cur.execute(
                             f"SELECT student_id FROM enrollment WHERE course_id={course_id}")
@@ -857,24 +860,37 @@ def course_edit(course_id):
                             WHERE course_id=%s
                             """, (name, capacity, credits, semester, open_dept or None,
                                   status, course_id)))
-                            # 每学期学分上限校验。选课事务里的上限判断只能拦住学生自己选课，
-                            # 拦不住教师调高学分、改学期或重新开放课程：这些改动会让已选学生
-                            # 的“该学期在选学分”被动增加，同样可能突破上限。所以这里在锁内按
-                            # 修改后的数据重新统计（学生行已加锁，并发选课/退课无法插队），
-                            # 只要有学生超限就整体回滚，不允许通过改课程绕过服务端上限。
-                            credit_limit = app.config["MAX_CREDITS_PER_SEMESTER"]
-                            cur.execute(_fmt(f"""
-                            SELECT e.student_id, SUM(c.credits)
-                            FROM enrollment e
-                            JOIN course c ON c.course_id = e.course_id
-                            WHERE e.student_id IN (SELECT student_id FROM enrollment
-                                                   WHERE course_id={course_id})
-                              AND c.status = 'active' AND c.semester = %s
-                            GROUP BY e.student_id
-                            HAVING SUM(c.credits) > {credit_limit}
-                            ORDER BY SUM(c.credits) DESC
-                            """, (semester,)))
-                            over_limit = cur.fetchall()
+                            # 读回数据库实际存下的学分 (DECIMAL(3,1) 会四舍五入表单输入),
+                            # 后面的缓存差值和上限判断都以它为准。
+                            cur.execute(
+                                f"SELECT credits FROM course WHERE course_id={course_id}")
+                            new_credits = Decimal(str(cur.fetchone()[0]))
+                            new_counted = new_credits if status == "active" else Decimal("0")
+                            # 每学期学分上限只在"这次改动会让已选学生的学期学分变多"时才校验:
+                            #   调高学分、换学期、重新开放课程 → 变多, 必须拦住超限;
+                            #   改名称/容量、降学分、关闭课程 → 不会变多, 即使库里已经有学生超限
+                            #   也放行, 否则老师连降学分、关闭课程这些补救动作都会被拒绝。
+                            increases = (new_counted > 0
+                                         and (semester != old_semester
+                                              or new_counted > old_counted))
+                            over_limit = []
+                            if increases:
+                                # 选课事务里的上限判断只能拦住学生自己选课, 拦不住教师改课程,
+                                # 所以这里在锁内按修改后的数据重新统计 (学生行已加锁, 并发
+                                # 选课/退课无法插队), 只要有已选学生超限就整体回滚。
+                                credit_limit = app.config["MAX_CREDITS_PER_SEMESTER"]
+                                cur.execute(_fmt(f"""
+                                SELECT e.student_id, SUM(c.credits)
+                                FROM enrollment e
+                                JOIN course c ON c.course_id = e.course_id
+                                WHERE e.student_id IN (SELECT student_id FROM enrollment
+                                                       WHERE course_id={course_id})
+                                  AND c.status = 'active' AND c.semester = %s
+                                GROUP BY e.student_id
+                                HAVING SUM(c.credits) > {credit_limit}
+                                ORDER BY SUM(c.credits) DESC
+                                """, (semester,)))
+                                over_limit = cur.fetchall()
                             if over_limit:
                                 # 任一已选学生超限都不保存：课程回到修改前，学分缓存也不动。
                                 cur.execute("ROLLBACK")
@@ -885,13 +901,8 @@ def course_edit(course_id):
                             else:
                                 # 学分或状态变化时, 把差值同步到所有已选学生的累计学分缓存:
                                 # 关闭/取消课程 → 扣掉该课学分, 重新开放 → 加回来。
-                                # 差值按数据库实际存下的值算 (DECIMAL(3,1) 会四舍五入表单输入),
-                                # 这样退课时按"当前学分"扣减才与当初累加的值一致,
-                                # 不会把 total_credits 扣成负数而触发 CHECK 导致退不了课。
-                                cur.execute(
-                                    f"SELECT credits FROM course WHERE course_id={course_id}")
-                                new_credits = Decimal(str(cur.fetchone()[0]))
-                                new_counted = new_credits if status == "active" else Decimal("0")
+                                # 差值按数据库实际存下的值算, 这样退课时按"当前学分"扣减才与
+                                # 当初累加的值一致, 不会把 total_credits 扣成负数而触发 CHECK。
                                 delta = new_counted - old_counted
                                 if delta != 0 and enrolled:
                                     cur.execute(
